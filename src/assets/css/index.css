@@ -218,3 +218,14 @@ pre[class*="language-"] {
   background-color: white;
   opacity: 0.8; /* Make it more visible */
 }
+
+/* Full-viewport WebGL fluid cursor overlay (overrides inline styles set by WebGLFluidEnhanced) */
+#fluid-container {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  z-index: 9999 !important;
+  pointer-events: none !important;
+}

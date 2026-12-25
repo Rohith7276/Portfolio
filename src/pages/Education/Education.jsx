@@ -1,22 +1,30 @@
 import React, { useState } from "react";
-import EducationLoader from "@/components/ui/EducationLoader";
+import awsS3 from "../../assets/images/aws-s3.jpg";
 import Mongo from "../../assets/images/mongo.jpg";
-import codingCompetition from "../../assets/images/codingCompetition.png"
+import codingCompetition from "../../assets/images/codingCompetition.png";
 import LogoMaking from "../../assets/images/logoMaking.jpg";
 import Psol from "../../assets/images/problemSolving.jpg";
-import intern from "../../assets/images/intern.jpeg"
-import gcem from "../../assets/images/gcem.jpeg"
-import gopalan from "../../assets/images/gopalan.jpeg"
- 
-import { motion } from "framer-motion"; 
+import intern from "../../assets/images/intern.jpeg";
+import gcem from "../../assets/images/gcem.jpeg";
+import gopalan from "../../assets/images/gopalan.jpeg";
+
+import { motion } from "framer-motion";
 
 const EducationSection = () => {
   const [hoveredIndex, setHoveredIndex] = useState(null);
 
   const educationData = [
-  
+    {
+      img: awsS3,
+      title: "AWS S3 Basics - Coursera",
+      achievements: [],
+      skills: ["AWS", "Amazon S3", "Cloud Storage"],
+      description:
+        "Project certificate authorized by Coursera for completing hands-on AWS S3 cloud storage fundamentals, bucket configuration, and access policies.",
+    },
     {
       img: gcem,
+      title: "Algo Rhythm - GCEM",
       achievements: [],
       skills: [],
       description:
@@ -24,13 +32,15 @@ const EducationSection = () => {
     },
     {
       img: codingCompetition,
+      title: "Coding Competition - REVA University",
       achievements: [],
       skills: [],
       description:
         "",
     },
-      {
+    {
       img: Psol,
+      title: "Problem Solving Competition - REVA University",
       achievements: [],
       skills: [],
       description:
@@ -38,6 +48,7 @@ const EducationSection = () => {
     },
     {
       img: LogoMaking,
+      title: "Design Competition",
       achievements: [],
       skills: [],
       description:
@@ -45,6 +56,7 @@ const EducationSection = () => {
     },
     {
       img: gopalan,
+      title: "Technical Symposium - Gopalan College",
       achievements: [],
       skills: [],
       description:
@@ -52,20 +64,20 @@ const EducationSection = () => {
     },
     {
       img: Mongo,
+      title: "MongoDB Certification",
       achievements: [],
       skills: [],
       description:
         "",
     },
-      {
+    {
       img: intern,
+      title: "Full Stack Internship Certification",
       achievements: [],
       skills: [],
       description:
         "",
     },
-
-  
   ];
 
   const containerVariants = {
@@ -133,7 +145,11 @@ const EducationSection = () => {
             >
               <div className="space-y-6 ">
 
-                <img src={edu.img} alt="" />
+                <img
+                  src={edu.img}
+                  alt={edu.title || "Certificate"}
+                  className="w-full h-auto rounded-lg object-contain shadow-md"
+                />
 
                 
               </div>

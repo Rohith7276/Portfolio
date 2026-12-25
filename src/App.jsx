@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import "./assets/css/index.css";
+import FluidCursor from "./components/FluidCursor";
 import Experience from "./pages/Experience/Experience";
 import Contact from "./pages/Contact/Contact";
 import Projects from "./pages/Projects/Projects";
@@ -15,6 +16,7 @@ export default function App() {
 
   return (
     <>
+      <FluidCursor />
       <Header />
       {/* Conditional Rendering */}
       {isOnePage ? (
