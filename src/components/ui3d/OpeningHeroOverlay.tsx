@@ -5,6 +5,7 @@ import type { JourneyPhase } from '../game/types'
 import { audioEngine } from '../../utils/audio'
 import { RESUME_DATA } from '../game/resumeData'
 import VideoElaboratedPresenter from './VideoElaboratedPresenter'
+import TechIconBadge from './TechIconBadge'
 
 interface OpeningHeroOverlayProps {
   phase: JourneyPhase
@@ -297,24 +298,10 @@ export default function OpeningHeroOverlay({
               ))}
             </div>
 
-            {/* Tech Arsenal */}
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+            {/* Tech Arsenal (Icons Only) */}
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7 }}>
               {['React', 'Next.js', 'Node.js', 'Express', 'MongoDB', 'Redis', 'Docker', 'AWS'].map((tech) => (
-                <span
-                  key={tech}
-                  style={{
-                    padding: '3px 8px',
-                    background: 'rgba(255,255,255,0.06)',
-                    border: '1px solid rgba(255,255,255,0.1)',
-                    borderRadius: 20,
-                    fontSize: 9.5,
-                    fontFamily: '"Space Grotesk", sans-serif',
-                    color: 'rgba(255,255,255,0.75)',
-                    fontWeight: 500,
-                  }}
-                >
-                  {tech}
-                </span>
+                <TechIconBadge key={tech} name={tech} size={17} boxSize={34} />
               ))}
             </div>
 
