@@ -3,7 +3,6 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { ExternalLink, Mail, Phone, RotateCcw, Award, Briefcase, GraduationCap, Code, CheckCircle, Sparkles } from 'lucide-react'
 import { journeyStore, type JourneyState } from '../game/journeyStore'
 import { RESUME_DATA } from '../game/resumeData'
-import TechIconBadge from './TechIconBadge'
 
 function CategoryHeader({
   icon: Icon,
@@ -496,9 +495,11 @@ export default function WorldOverlay() {
                     </div>
                   </div>
                   <div style={{ fontSize: 11, color: '#fbbf24', marginBottom: 6 }}>{proj.subtitle}</div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginBottom: 8 }}>
                     {proj.tech.map((t, idx) => (
-                      <TechIconBadge key={idx} name={t} size={15} boxSize={28} />
+                      <span key={idx} style={{ padding: '2px 6px', background: 'rgba(255, 255, 255, 0.08)', borderRadius: 4, fontSize: 10, color: 'rgba(255, 255, 255, 0.8)' }}>
+                        {t}
+                      </span>
                     ))}
                   </div>
                   <ul style={{ paddingLeft: 16, margin: 0, fontSize: 11.5, lineHeight: 1.55, color: 'rgba(255, 255, 255, 0.85)' }}>
@@ -582,28 +583,28 @@ export default function WorldOverlay() {
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 12 }}>
               <div>
-                <div style={{ fontWeight: 700, color: '#38bdf8', marginBottom: 6 }}>PROGRAMMING LANGUAGES</div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7 }}>
+                <div style={{ fontWeight: 700, color: '#38bdf8', marginBottom: 4 }}>PROGRAMMING LANGUAGES</div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
                   {RESUME_DATA.skills.languages.map((s, i) => (
-                    <TechIconBadge key={i} name={s} size={17} boxSize={34} />
+                    <span key={i} style={{ padding: '3px 8px', background: 'rgba(255, 255, 255, 0.08)', borderRadius: 4 }}>{s}</span>
                   ))}
                 </div>
               </div>
 
               <div>
-                <div style={{ fontWeight: 700, color: '#38bdf8', marginBottom: 6 }}>WEB &amp; BACKEND FRAMEWORKS</div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7 }}>
+                <div style={{ fontWeight: 700, color: '#38bdf8', marginBottom: 4 }}>WEB &amp; BACKEND FRAMEWORKS</div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
                   {[...RESUME_DATA.skills.frontend, ...RESUME_DATA.skills.backend].map((s, i) => (
-                    <TechIconBadge key={i} name={s} size={17} boxSize={34} />
+                    <span key={i} style={{ padding: '3px 8px', background: 'rgba(255, 255, 255, 0.08)', borderRadius: 4 }}>{s}</span>
                   ))}
                 </div>
               </div>
 
               <div>
-                <div style={{ fontWeight: 700, color: '#38bdf8', marginBottom: 6 }}>CLOUD, DEVOPS &amp; DATABASES</div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7 }}>
+                <div style={{ fontWeight: 700, color: '#38bdf8', marginBottom: 4 }}>CLOUD, DEVOPS &amp; DATABASES</div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
                   {[...RESUME_DATA.skills.databases, ...RESUME_DATA.skills.cloudAndTools].map((s, i) => (
-                    <TechIconBadge key={i} name={s} size={17} boxSize={34} />
+                    <span key={i} style={{ padding: '3px 8px', background: 'rgba(255, 255, 255, 0.08)', borderRadius: 4 }}>{s}</span>
                   ))}
                 </div>
               </div>

@@ -4,6 +4,7 @@ import { Text } from './GameText'
 import * as THREE from 'three'
 import { journeyStore, INNOVATION_SPARKS } from './journeyStore'
 import { audioEngine } from '../../utils/audio'
+import { getRoadIconTexture, type RoadIconKey } from './techIconTextures'
 
 interface CinematicEventsManagerProps {
   bikePosition: [number, number, number]
@@ -75,7 +76,23 @@ export default function CinematicEventsManager({ bikePosition }: CinematicEvents
     }
   }, [])
 
-  // Snowflake positions (1400 gentle swirling snowflakes)
+  const iconTextures = useMemo(() => {
+    const keys: RoadIconKey[] = [
+      'spark-1', 'spark-2', 'spark-3', 'spark-4',
+      'spark-5', 'spark-6', 'spark-7', 'spark-8',
+      'typescript', 'react', 'nodejs', 'docker',
+      'javascript', 'cpp', 'python', 'nextjs', 'tailwind',
+      'gsap', 'threejs', 'express', 'mongodb', 'redis',
+      'aws', 'webrtc', 'socketio', 'linux',
+    ]
+    const map = {} as Record<RoadIconKey, THREE.CanvasTexture>
+    for (const k of keys) {
+      map[k] = getRoadIconTexture(k)
+    }
+    return map
+  }, [])
+
+  // Raindrop -> Snowflake positions (1400 gentle swirling snowflakes)
   const snowPositions = useMemo(() => {
     const count = 1400
     const positions = new Float32Array(count * 3)
@@ -190,24 +207,24 @@ export default function CinematicEventsManager({ bikePosition }: CinematicEvents
         })}
 
         <group position={[-2.8, 3.2, 16]}>
-          <Text fontSize={0.55} color="#38bdf8" anchorX="center" anchorY="middle">
-            {'{ TypeScript }'}
-          </Text>
+          <sprite scale={[1.55, 1.55, 1]}>
+            <spriteMaterial map={iconTextures.typescript} transparent depthWrite={false} />
+          </sprite>
         </group>
         <group position={[2.8, 3.2, 4]}>
-          <Text fontSize={0.55} color="#60a5fa" anchorX="center" anchorY="middle">
-            {'<React.js />'}
-          </Text>
+          <sprite scale={[1.55, 1.55, 1]}>
+            <spriteMaterial map={iconTextures.react} transparent depthWrite={false} />
+          </sprite>
         </group>
         <group position={[-2.8, 3.2, -8]}>
-          <Text fontSize={0.55} color="#22c55e" anchorX="center" anchorY="middle">
-            {'Node.js & Express'}
-          </Text>
+          <sprite scale={[1.55, 1.55, 1]}>
+            <spriteMaterial map={iconTextures.nodejs} transparent depthWrite={false} />
+          </sprite>
         </group>
         <group position={[2.8, 3.2, -18]}>
-          <Text fontSize={0.55} color="#f59e0b" anchorX="center" anchorY="middle">
-            {'Docker & Redis'}
-          </Text>
+          <sprite scale={[1.55, 1.55, 1]}>
+            <spriteMaterial map={iconTextures.docker} transparent depthWrite={false} />
+          </sprite>
         </group>
 
         <mesh position={[0, 5.6, -26]} material={mats.darkMetal}>
@@ -243,16 +260,15 @@ export default function CinematicEventsManager({ bikePosition }: CinematicEvents
               <meshBasicMaterial color={spark.color} transparent opacity={isCollected ? 0.3 : 0.9} />
             </mesh>
 
-            {/* Floating Tech Label */}
-            <Text
-              position={[0, 0.75, 0]}
-              fontSize={0.28}
-              color={isCollected ? 'rgba(255,255,255,0.45)' : '#ffffff'}
-              anchorX="center"
-              anchorY="middle"
-            >
-              {spark.name}
-            </Text>
+            {/* Floating Tech Icon Badge (No text words on the road) */}
+            <sprite position={[0, 0.9, 0]} scale={[1.15, 1.15, 1]}>
+              <spriteMaterial
+                map={iconTextures[spark.id as RoadIconKey]}
+                transparent
+                opacity={isCollected ? 0.38 : 1}
+                depthWrite={false}
+              />
+            </sprite>
 
             {/* Light aura */}
             <pointLight color={spark.color} intensity={isCollected ? 0.5 : 2.5} distance={7} />
@@ -378,9 +394,11 @@ export default function CinematicEventsManager({ bikePosition }: CinematicEvents
         <Text position={[-6.2, 3.7, 0]} fontSize={0.22} color="#ffffff" anchorX="center">
           RAG, LLMs &amp; WebRTC (20+ Users)
         </Text>
-        <Text position={[-6.2, 3.2, 0]} fontSize={0.18} color="rgba(255,255,255,0.7)" anchorX="center">
-          React · Node.js · MongoDB · Redis · Docker
-        </Text>
+        {(['react', 'nodejs', 'mongodb', 'redis', 'docker'] as RoadIconKey[]).map((iconKey, idx) => (
+          <sprite key={iconKey} position={[-6.2 + (idx - 2) * 0.95, 2.9, 0]} scale={[0.78, 0.78, 1]}>
+            <spriteMaterial map={iconTextures[iconKey]} transparent depthWrite={false} />
+          </sprite>
+        ))}
         <pointLight position={[-6.2, 3.5, 0]} color="#38bdf8" intensity={2} distance={8} />
       </group>
 
@@ -394,9 +412,11 @@ export default function CinematicEventsManager({ bikePosition }: CinematicEvents
         <Text position={[6.2, 3.7, 0]} fontSize={0.22} color="#ffffff" anchorX="center">
           AI Cultural Exploration &amp; Chatbot
         </Text>
-        <Text position={[6.2, 3.2, 0]} fontSize={0.18} color="rgba(255,255,255,0.7)" anchorX="center">
-          Next.js · Tailwind · Lama AI · Botpress
-        </Text>
+        {(['nextjs', 'tailwind'] as RoadIconKey[]).map((iconKey, idx) => (
+          <sprite key={iconKey} position={[6.2 + (idx - 0.5) * 1.05, 2.9, 0]} scale={[0.78, 0.78, 1]}>
+            <spriteMaterial map={iconTextures[iconKey]} transparent depthWrite={false} />
+          </sprite>
+        ))}
         <pointLight position={[6.2, 3.5, 0]} color="#34d399" intensity={2} distance={8} />
       </group>
 
@@ -444,38 +464,46 @@ export default function CinematicEventsManager({ bikePosition }: CinematicEvents
       <group position={[0, 0, -1330]}>
         <group position={[-9, 12, 22]}>
           <Text fontSize={0.65} color="#38bdf8" anchorX="center">
-            ★ LANGUAGES CONSTELLATION
+            ★ LANGUAGES
           </Text>
-          <Text position={[0, -0.6, 0]} fontSize={0.35} color="#ffffff" anchorX="center">
-            JavaScript · TypeScript · C++ · Python
-          </Text>
+          {(['javascript', 'typescript', 'cpp', 'python'] as RoadIconKey[]).map((iconKey, idx) => (
+            <sprite key={iconKey} position={[(idx - 1.5) * 1.45, -1.0, 0]} scale={[1.15, 1.15, 1]}>
+              <spriteMaterial map={iconTextures[iconKey]} transparent depthWrite={false} />
+            </sprite>
+          ))}
         </group>
 
         <group position={[9, 14, 8]}>
           <Text fontSize={0.65} color="#60a5fa" anchorX="center">
-            ★ FRONTEND CONSTELLATION
+            ★ FRONTEND
           </Text>
-          <Text position={[0, -0.6, 0]} fontSize={0.35} color="#ffffff" anchorX="center">
-            React · Next.js · Tailwind CSS · GSAP · Three.js
-          </Text>
+          {(['react', 'nextjs', 'tailwind', 'gsap', 'threejs'] as RoadIconKey[]).map((iconKey, idx) => (
+            <sprite key={iconKey} position={[(idx - 2) * 1.45, -1.0, 0]} scale={[1.15, 1.15, 1]}>
+              <spriteMaterial map={iconTextures[iconKey]} transparent depthWrite={false} />
+            </sprite>
+          ))}
         </group>
 
         <group position={[-9, 13, -8]}>
           <Text fontSize={0.65} color="#34d399" anchorX="center">
-            ★ BACKEND & AI CONSTELLATION
+            ★ BACKEND &amp; AI
           </Text>
-          <Text position={[0, -0.6, 0]} fontSize={0.35} color="#ffffff" anchorX="center">
-            Node.js · Express · RAG/LLMs · MongoDB · Redis
-          </Text>
+          {(['nodejs', 'express', 'mongodb', 'redis'] as RoadIconKey[]).map((iconKey, idx) => (
+            <sprite key={iconKey} position={[(idx - 1.5) * 1.45, -1.0, 0]} scale={[1.15, 1.15, 1]}>
+              <spriteMaterial map={iconTextures[iconKey]} transparent depthWrite={false} />
+            </sprite>
+          ))}
         </group>
 
         <group position={[9, 15, -22]}>
-          <Text fontSize={0.65} color="#f59e0b" anchorX="center">
-            ★ CLOUD & REAL-TIME CONSTELLATION
+          <Text fontSize={0.65} color="#a78bfa" anchorX="center">
+            ★ CLOUD &amp; REAL-TIME
           </Text>
-          <Text position={[0, -0.6, 0]} fontSize={0.35} color="#ffffff" anchorX="center">
-            AWS · Docker · WebRTC · Socket.io · Linux
-          </Text>
+          {(['aws', 'docker', 'webrtc', 'socketio', 'linux'] as RoadIconKey[]).map((iconKey, idx) => (
+            <sprite key={iconKey} position={[(idx - 2) * 1.45, -1.0, 0]} scale={[1.15, 1.15, 1]}>
+              <spriteMaterial map={iconTextures[iconKey]} transparent depthWrite={false} />
+            </sprite>
+          ))}
         </group>
       </group>
 
