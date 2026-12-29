@@ -493,7 +493,7 @@ export default function JourneyHUD() {
             fontFamily: '"Space Grotesk", sans-serif',
           }}
         >
-          <span>Use <strong>Scroll</strong> or <strong>W/S</strong> (Forward/Reverse) · <strong>A/D</strong> to steer · <strong>Space</strong> to brake</span>
+          <span><strong>Scroll</strong> or <strong>W/S</strong> drive/reverse · <strong>A/D</strong> steer · <strong>Mouse</strong> look (click for 360°, <strong>C</strong> center, <strong>Esc</strong> unlock)</span>
         </div>
 
         {/* Mobile Controls Text */}

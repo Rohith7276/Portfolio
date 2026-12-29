@@ -76,6 +76,7 @@ export interface LiveSimState {
   isReversing: boolean
   mobileDrive: boolean
   mobileReverse: boolean
+  isPointerLocked: boolean
   cinematicCameraMode: 'normal' | 'bridge' | 'trophy' | 'arrival'
   byteMood: 'idle' | 'wave' | 'celebrate' | 'talking'
   jumpVersion: number
@@ -97,6 +98,7 @@ export const liveSim: LiveSimState = {
   isReversing: false,
   mobileDrive: false,
   mobileReverse: false,
+  isPointerLocked: false,
   cinematicCameraMode: 'normal',
   byteMood: 'idle',
   jumpVersion: 0,

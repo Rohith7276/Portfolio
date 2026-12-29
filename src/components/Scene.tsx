@@ -1,9 +1,9 @@
-import { Canvas } from '@react-three/fiber'
+import { Canvas, useThree } from '@react-three/fiber'
 import { AdaptiveDpr, AdaptiveEvents } from '@react-three/drei'
-import { useThree } from '@react-three/fiber'
-import { useEffect } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import CinematicWorld from './game/CinematicWorld'
+import { journeyStore, liveSim } from './game/journeyStore'
 
 // Sets the Three.js scene background color to the deep blue-purple night theme
 function SceneBackground() {
@@ -15,13 +15,76 @@ function SceneBackground() {
 }
 
 export default function Scene() {
+  const containerRef = useRef<HTMLDivElement>(null)
+  const [hideCursor, setHideCursor] = useState(() => {
+    const s = journeyStore.getState()
+    return (s.phase === 'riding' || s.phase === 'mounting') && !s.isMenuOpen && !s.journalOpen
+  })
+
+  useEffect(() => {
+    return journeyStore.subscribe((s) => {
+      const nextHide =
+        (s.phase === 'riding' || s.phase === 'mounting') && !s.isMenuOpen && !s.journalOpen
+      setHideCursor((prev) => (prev === nextHide ? prev : nextHide))
+    })
+  }, [])
+
+  // Sync pointer lock state & release lock whenever UI modals/menus/arrival open
+  useEffect(() => {
+    const handlePointerLockChange = () => {
+      const canvas = containerRef.current?.querySelector('canvas')
+      liveSim.isPointerLocked = !!canvas && document.pointerLockElement === canvas
+    }
+    document.addEventListener('pointerlockchange', handlePointerLockChange)
+    return () => {
+      document.removeEventListener('pointerlockchange', handlePointerLockChange)
+      liveSim.isPointerLocked = false
+      if (document.pointerLockElement) {
+        try {
+          document.exitPointerLock()
+        } catch {
+          // ignore
+        }
+      }
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!hideCursor && document.pointerLockElement) {
+      try {
+        document.exitPointerLock()
+      } catch {
+        // ignore
+      }
+    }
+  }, [hideCursor])
+
+  const handleCanvasClick = () => {
+    if (!hideCursor) return
+    const canvas = containerRef.current?.querySelector('canvas')
+    if (canvas && document.pointerLockElement !== canvas && canvas.requestPointerLock) {
+      try {
+        const res = canvas.requestPointerLock() as unknown as Promise<void> | undefined
+        if (res && typeof res.catch === 'function') {
+          res.catch(() => {})
+        }
+      } catch {
+        // ignore if browser declines pointer lock
+      }
+    }
+  }
+
   return (
     <div
+      id="scene-3d-root"
+      ref={containerRef}
+      onClick={handleCanvasClick}
       style={{
         position: 'fixed',
         inset: 0,
         zIndex: 0,
         background: '#070b18',
+        cursor: hideCursor ? 'none' : 'auto',
       }}
     >
       <Canvas

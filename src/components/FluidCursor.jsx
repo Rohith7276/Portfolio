@@ -3,26 +3,29 @@ import WebGLFluidEnhanced from "webgl-fluid-enhanced";
 
 const FLUID_CONFIG = {
   colorPalette: ["#34d399", "#06b6d4", "#60a5fa", "#6366f1"],
-  brightness: 0.85,
+  brightness: 0.9,
   colorful: true,
   colorUpdateSpeed: 4,
   transparent: true,
   simResolution: 64,
   dyeResolution: 256,
-  densityDissipation: 3.0,
-  velocityDissipation: 2.2,
+  densityDissipation: 2.5,
+  velocityDissipation: 2,
   pressure: 0.8,
-  pressureIterations: 5,
-  curl: 12,
+  pressureIterations: 6,
+  curl: 15,
   splatRadius: 0.12,
-  splatForce: 2200,
-  shading: false,
-  bloom: false,
+  splatForce: 2500,
+  shading: true,
+  bloom: true,
+  bloomIntensity: 0.2,
+  bloomThreshold: 0.2,
+  sunrays: false,
 };
 
 /**
- * Lightweight WebGL fluid cursor trail overlay that relays throttled window
- * pointer events to the canvas while keeping pointer-events non-blocking.
+ * Full-viewport WebGL fluid cursor trail overlay that relays window pointer
+ * events to the underlying canvas while keeping pointer-events non-blocking.
  */
 export default function FluidCursor() {
   const containerRef = useRef(null);
@@ -30,15 +33,6 @@ export default function FluidCursor() {
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return undefined;
-
-    if (
-      typeof window !== "undefined" &&
-      (window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
-        (window.matchMedia("(pointer: coarse)").matches &&
-          !window.matchMedia("(pointer: fine)").matches))
-    ) {
-      return undefined;
-    }
 
     container.replaceChildren();
 
@@ -54,41 +48,27 @@ export default function FluidCursor() {
       };
     }
 
-    let rafPending = false;
-    let lastClientX = 0;
-    let lastClientY = 0;
+    const relayPointerEvent = (targetType) => (event) => {
+      const point = event.touches?.[0] ?? event;
+      if (typeof point.clientX !== "number" || typeof point.clientY !== "number") {
+        return;
+      }
 
-    const dispatchSynthetic = (targetType, clientX, clientY) => {
-      canvas.dispatchEvent(
-        new MouseEvent(targetType, {
-          clientX,
-          clientY,
-          bubbles: false,
-          cancelable: true,
-          view: window,
-        })
-      );
-    };
-
-    // Coalesce high-frequency pointer moves to once per animation frame
-    const handleMouseMove = (event) => {
-      lastClientX = event.clientX;
-      lastClientY = event.clientY;
-      if (rafPending) return;
-      rafPending = true;
-      requestAnimationFrame(() => {
-        rafPending = false;
-        dispatchSynthetic("mousemove", lastClientX, lastClientY);
+      const syntheticEvent = new MouseEvent(targetType, {
+        clientX: point.clientX,
+        clientY: point.clientY,
+        bubbles: false,
+        cancelable: true,
+        view: window,
       });
+      canvas.dispatchEvent(syntheticEvent);
     };
 
-    const handleMouseDown = (event) => {
-      dispatchSynthetic("mousedown", event.clientX, event.clientY);
-    };
-
-    const handleMouseUp = (event) => {
-      dispatchSynthetic("mouseup", event.clientX, event.clientY);
-    };
+    const handleMouseMove = relayPointerEvent("mousemove");
+    const handleMouseDown = relayPointerEvent("mousedown");
+    const handleMouseUp = relayPointerEvent("mouseup");
+    const handleTouchMove = relayPointerEvent("mousemove");
+    const handleTouchStart = relayPointerEvent("mousedown");
 
     const handleVisibilityChange = () => {
       if (document.hidden) {
@@ -101,12 +81,16 @@ export default function FluidCursor() {
     window.addEventListener("mousemove", handleMouseMove, { passive: true });
     window.addEventListener("mousedown", handleMouseDown, { passive: true });
     window.addEventListener("mouseup", handleMouseUp, { passive: true });
+    window.addEventListener("touchmove", handleTouchMove, { passive: true });
+    window.addEventListener("touchstart", handleTouchStart, { passive: true });
     document.addEventListener("visibilitychange", handleVisibilityChange);
 
     return () => {
       window.removeEventListener("mousemove", handleMouseMove);
       window.removeEventListener("mousedown", handleMouseDown);
       window.removeEventListener("mouseup", handleMouseUp);
+      window.removeEventListener("touchmove", handleTouchMove);
+      window.removeEventListener("touchstart", handleTouchStart);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       fluidSim.stop();
       container.replaceChildren();

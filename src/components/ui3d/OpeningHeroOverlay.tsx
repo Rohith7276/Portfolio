@@ -76,6 +76,15 @@ export default function OpeningHeroOverlay({
   const handleStart = () => {
     audioEngine.enable()
     audioEngine.playIgnitionSound()
+    const canvas = document.querySelector('#scene-3d-root canvas') as HTMLCanvasElement | null
+    if (canvas?.requestPointerLock) {
+      try {
+        const res = canvas.requestPointerLock() as unknown as Promise<void> | undefined
+        if (res && typeof res.catch === 'function') res.catch(() => {})
+      } catch {
+        // ignore if browser declines pointer lock
+      }
+    }
     onStartJourney()
   }
 
