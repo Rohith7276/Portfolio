@@ -468,8 +468,8 @@ export default function OpeningHeroOverlay({
                 fontFamily: '"Space Grotesk", sans-serif',
               }}
             >
-              <span>🖱️ Scroll or <strong style={{ color: 'rgba(255,255,255,0.6)' }}>W</strong> to ride</span>
-              <span><strong style={{ color: 'rgba(255,255,255,0.6)' }}>A / D</strong> to steer</span>
+              <span>🖱️ Scroll or <strong style={{ color: 'rgba(255,255,255,0.6)' }}>W / S</strong> to drive &amp; reverse</span>
+              <span><strong style={{ color: 'rgba(255,255,255,0.6)' }}>A / D</strong> steer · <strong style={{ color: 'rgba(255,255,255,0.6)' }}>Space</strong> brake</span>
             </div>
           </motion.div>
         </motion.div>

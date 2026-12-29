@@ -1,6 +1,6 @@
 import { ReactLenis } from "lenis/react";
 import { useTransform, motion, useScroll } from "framer-motion";
-import { useRef, useState } from "react";
+import { useRef } from "react";
 // import rapidchat from "../../assets/images/rapidchat.png"
 import rapidchat from "../../assets/images/RAPID.png"
 import tourdeindia from "../../assets/images/tourdeindia.jpg"
@@ -73,7 +73,6 @@ function Card({
   targetScale,
 }) {
   const container = useRef(null);
-  const [isHovered, setIsHovered] = useState(false);
   const { scrollYProgress } = useScroll({
     target: container,
     offset: ["start end", "start start"],
@@ -96,8 +95,6 @@ function Card({
           y: -8,
           transition: { duration: 0.3 },
         }}
-        onHoverStart={() => setIsHovered(true)}
-        onHoverEnd={() => setIsHovered(false)}
       >
         {/* Modern split card design */}
         <div className="w-full flex flex-col md:flex-row bg-zinc-900 rounded-2xl overflow-hidden shadow-xl">
@@ -106,6 +103,7 @@ function Card({
             <motion.img
               src={url}
               alt={title}
+              decoding="async"
               className="w-full h-full object-cover"
               initial={{ scale: 1 }}
               whileHover={{ scale: 1.05 }}

@@ -8,7 +8,26 @@ export default function JourneyHUD() {
   const [state, setState] = useState<JourneyState>(() => journeyStore.getState())
 
   useEffect(() => {
-    return journeyStore.subscribe(setState)
+    return journeyStore.subscribe((next) => {
+      setState((prev) => {
+        const prevJunction = prev.progress >= 0.45 && prev.progress <= 0.51
+        const nextJunction = next.progress >= 0.45 && next.progress <= 0.51
+        if (
+          prev.phase === next.phase &&
+          prev.speed === next.speed &&
+          prev.distance === next.distance &&
+          prev.weatherState === next.weatherState &&
+          prev.isReversing === next.isReversing &&
+          prev.collectedSparks.length === next.collectedSparks.length &&
+          prev.activeSparkNotification === next.activeSparkNotification &&
+          prev.activeDialogue === next.activeDialogue &&
+          prevJunction === nextJunction
+        ) {
+          return prev
+        }
+        return next
+      })
+    })
   }, [])
 
   // Auto-dismiss spark notification after 3.2s
@@ -181,8 +200,26 @@ export default function JourneyHUD() {
 
             <span style={{ color: 'rgba(255,255,255,0.3)' }}>|</span>
 
-            <span style={{ fontFamily: '"Anton", sans-serif', letterSpacing: '0.05em', fontSize: 11.5 }}>
-              {Math.round(state.speed)} km/h · {((state.distance / 1000)).toFixed(2)} km
+            <span style={{ fontFamily: '"Anton", sans-serif', letterSpacing: '0.05em', fontSize: 11.5, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <span>{Math.round(state.speed)} km/h</span>
+              {state.isReversing && (
+                <span
+                  style={{
+                    fontFamily: '"Space Grotesk", sans-serif',
+                    fontSize: 9,
+                    fontWeight: 800,
+                    padding: '1px 5px',
+                    borderRadius: 4,
+                    background: 'rgba(245, 158, 11, 0.25)',
+                    border: '1px solid rgba(251, 191, 36, 0.5)',
+                    color: '#fbbf24',
+                    letterSpacing: '0.08em',
+                  }}
+                >
+                  REV
+                </span>
+              )}
+              <span>· {(state.distance / 1000).toFixed(2)} km</span>
             </span>
           </div>
         </div>
@@ -456,7 +493,7 @@ export default function JourneyHUD() {
             fontFamily: '"Space Grotesk", sans-serif',
           }}
         >
-          <span>Use <strong>Scroll</strong> or <strong>W/S</strong> to ride · <strong>A/D</strong> to steer</span>
+          <span>Use <strong>Scroll</strong> or <strong>W/S</strong> (Forward/Reverse) · <strong>A/D</strong> to steer · <strong>Space</strong> to brake</span>
         </div>
 
         {/* Mobile Controls Text */}
@@ -471,11 +508,50 @@ export default function JourneyHUD() {
             gap: 6,
           }}
         >
-          <span>Swipe or tap <strong>DRIVE</strong></span>
+          <span>Swipe or tap <strong>REV / DRIVE</strong></span>
         </div>
 
         {/* Action Button Container */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, pointerEvents: 'auto' }}>
+          {/* Mobile Interactive Reverse Button */}
+          <motion.button
+            className="hud-mobile-drive-btn"
+            whileTap={{ scale: 0.93 }}
+            onTouchStart={(e) => {
+              e.stopPropagation()
+              journeyStore.setReversing(true)
+            }}
+            onTouchEnd={(e) => {
+              e.stopPropagation()
+              journeyStore.setReversing(false)
+            }}
+            onMouseDown={() => journeyStore.setReversing(true)}
+            onMouseUp={() => journeyStore.setReversing(false)}
+            onMouseLeave={() => journeyStore.setReversing(false)}
+            onClick={() => journeyStore.nudgeBackward(0.04)}
+            style={{
+              padding: '8px 14px',
+              background: 'rgba(15, 23, 42, 0.85)',
+              border: '1.5px solid rgba(251, 191, 36, 0.55)',
+              borderRadius: 20,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 5,
+              color: '#fbbf24',
+              fontFamily: '"Space Grotesk", sans-serif',
+              fontSize: 11,
+              fontWeight: 800,
+              cursor: 'pointer',
+              boxShadow: '0 4px 14px rgba(0, 0, 0, 0.4)',
+              touchAction: 'none',
+              userSelect: 'none',
+              WebkitUserSelect: 'none',
+            }}
+          >
+            <span>◀</span>
+            <span>REV</span>
+          </motion.button>
+
           {/* Mobile Interactive Drive Button */}
           <motion.button
             className="hud-mobile-drive-btn"

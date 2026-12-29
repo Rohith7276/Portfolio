@@ -32,8 +32,8 @@ export default function Scene() {
           stencil: false,
           depth: true,
         }}
-        camera={{ position: [0.6, 1.65, 3.8], fov: 55, near: 0.1, far: 2000 }}
-        dpr={[1, 1.5]}
+        camera={{ position: [0.6, 1.65, 3.8], fov: 55, near: 0.2, far: 950 }}
+        dpr={[1, 1.35]}
         shadows
       >
         <SceneBackground />

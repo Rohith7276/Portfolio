@@ -9,7 +9,14 @@ export default function DiscoveryJournalModal() {
   const [activeTab, setActiveTab] = useState<'sparks' | 'characters' | 'achievements'>('sparks')
 
   useEffect(() => {
-    return journeyStore.subscribe(setState)
+    return journeyStore.subscribe((next) => {
+      setState((prev) =>
+        prev.journalOpen === next.journalOpen &&
+        prev.collectedSparks === next.collectedSparks
+          ? prev
+          : next
+      )
+    })
   }, [])
 
   if (!state.journalOpen) return null

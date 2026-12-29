@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, Suspense, lazy } from "react";
 import { AnimatePresence } from "framer-motion";
 import { Compass, FileText } from "lucide-react";
 import { Route, Routes, useLocation } from "react-router-dom";
@@ -6,7 +6,6 @@ import "./assets/css/index.css";
 
 import FluidCursor from "./components/FluidCursor";
 import LoadingScreen from "./components/LoadingScreen";
-import Scene from "./components/Scene";
 import NoWebGL from "./components/NoWebGL";
 import OpeningHeroOverlay from "./components/ui3d/OpeningHeroOverlay";
 import JourneyHUD from "./components/ui3d/JourneyHUD";
@@ -17,13 +16,14 @@ import SunoMusicPlayer from "./components/ui3d/SunoMusicPlayer";
 import { journeyStore } from "./components/game/journeyStore";
 import { audioEngine } from "./utils/audio";
 
-import Experience from "./pages/Experience/Experience";
-import Contact from "./pages/Contact/Contact";
-import Projects from "./pages/Projects/Projects";
-import Header from "./pages/Header/Header";
-import Hero from "./pages/Hero/Hero";
-import Skills from "./pages/Skills/Skills";
-import Education from "./pages/Education/Education";
+const Scene = lazy(() => import("./components/Scene"));
+const Experience = lazy(() => import("./pages/Experience/Experience"));
+const Contact = lazy(() => import("./pages/Contact/Contact"));
+const Projects = lazy(() => import("./pages/Projects/Projects"));
+const Header = lazy(() => import("./pages/Header/Header"));
+const Hero = lazy(() => import("./pages/Hero/Hero"));
+const Skills = lazy(() => import("./pages/Skills/Skills"));
+const Education = lazy(() => import("./pages/Education/Education"));
 
 function checkWebGL() {
   try {
@@ -45,18 +45,23 @@ export default function App() {
     location.pathname !== "/" ? "full" : "3d"
   );
   const [isLoading, setIsLoading] = useState(() => location.pathname === "/");
-  const [jState, setJState] = useState(() => journeyStore.getState());
+  // Subscribe only to phase transitions so high-frequency riding telemetry never re-renders App
+  const [phase, setPhase] = useState(() => journeyStore.getState().phase);
 
   useEffect(() => {
     if (viewMode === "3d") {
       audioEngine.setupAutoUnlock();
+      // Preload 3D scene bundle while preloader animates
+      import("./components/Scene");
     } else {
       audioEngine.disable();
     }
   }, [viewMode]);
 
   useEffect(() => {
-    return journeyStore.subscribe(setJState);
+    return journeyStore.subscribe((state) => {
+      setPhase((prev) => (prev === state.phase ? prev : state.phase));
+    });
   }, []);
 
   const handlePreloaderComplete = () => {
@@ -84,7 +89,8 @@ export default function App() {
 
   return (
     <>
-      <FluidCursor />
+      {/* Only run the secondary 2D fluid WebGL overlay in Full Portfolio mode so it doesn't compete with the 3D WebGL scene */}
+      {viewMode === "full" && <FluidCursor />}
 
       {/* Floating Mode Switcher: 3D Journey <-> Existing Full Portfolio */}
       {showSwitcher && (
@@ -137,9 +143,11 @@ export default function App() {
 
             {!isLoading && (
               <>
-                <Scene />
+                <Suspense fallback={<div className="fixed inset-0 bg-[#070b18]" />}>
+                  <Scene />
+                </Suspense>
                 <OpeningHeroOverlay
-                  phase={jState.phase}
+                  phase={phase}
                   onStartJourney={handleStartJourney}
                   onOpenEditorialPortfolio={() => switchViewMode("full")}
                 />
@@ -155,7 +163,7 @@ export default function App() {
 
       {/* VIEW MODE 2: Existing Full Portfolio */}
       {viewMode === "full" && (
-        <>
+        <Suspense fallback={<div className="min-h-screen bg-[#020617]" />}>
           <Header />
           {isOnePage ? (
             <>
@@ -175,7 +183,7 @@ export default function App() {
               <Route path="/projects" element={<Projects />} />
             </Routes>
           )}
-        </>
+        </Suspense>
       )}
     </>
   );

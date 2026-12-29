@@ -100,7 +100,7 @@
 }
 
 #preloader > div.motorbike > img {
-  animation: motocycleAnimation 15ms infinite linear;
+  animation: motocycleAnimation 120ms infinite alternate ease-in-out;
   position: relative;
   z-index: 1;
   display: block;

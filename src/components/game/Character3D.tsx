@@ -1,28 +1,19 @@
 import { useRef, useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import type { JourneyPhase } from './types'
 import { createParisMaterials } from './parisMaterials'
+import { liveSim } from './journeyStore'
 
-interface CharacterProps {
-  phase: JourneyPhase
-  mountingProgress: number
-  steerAngle: number
-  leanAngle: number
-  speed: number
-}
+// Pre-allocated scratch vectors (zero per-frame GC allocations)
+const _standPos = new THREE.Vector3(-0.76, 0, 0.08)
+const _ridePos = new THREE.Vector3(0, 0.68, 0.10)
+const _currentPos = new THREE.Vector3()
 
 /**
  * Male sportbike rider wearing an armored matte-black & cyan riding jacket,
  * dark denim pants, riding boots, gloves, sleek sunglasses, and short styled hair.
  */
-export default function Character3D({
-  phase,
-  mountingProgress,
-  steerAngle,
-  leanAngle,
-  speed,
-}: CharacterProps) {
+export default function Character3D() {
   const rootGroupRef = useRef<THREE.Group>(null)
   const headRef = useRef<THREE.Group>(null)
   const materials = useMemo(() => createParisMaterials(), [])
@@ -30,6 +21,7 @@ export default function Character3D({
   useFrame((state) => {
     if (!rootGroupRef.current) return
     const time = state.clock.elapsedTime
+    const { phase, mountingProgress, steerAngle, leanAngle, speed } = liveSim
 
     let mountFactor = 0
     if (phase === 'opening') {
@@ -40,13 +32,11 @@ export default function Character3D({
       mountFactor = 1
     }
 
-    const standPos = new THREE.Vector3(-0.76, 0, 0.08)
-    const ridePos = new THREE.Vector3(0, 0.68, 0.10)
     const mountArc = Math.sin(mountFactor * Math.PI) * 0.28
-    const currentPos = new THREE.Vector3().lerpVectors(standPos, ridePos, mountFactor)
-    currentPos.y += mountArc
+    _currentPos.lerpVectors(_standPos, _ridePos, mountFactor)
+    _currentPos.y += mountArc
 
-    rootGroupRef.current.position.copy(currentPos)
+    rootGroupRef.current.position.copy(_currentPos)
 
     if (phase === 'opening') {
       rootGroupRef.current.position.y += Math.sin(time * 1.6) * 0.005
@@ -114,19 +104,19 @@ export default function Character3D({
         <boxGeometry args={[0.30, 0.14, 0.22]} />
       </mesh>
       <mesh position={[0, 0.36, -0.04]} rotation={[0.10, 0, 0]} material={materials.blackTop} castShadow>
-        <cylinderGeometry args={[0.185, 0.145, 0.42, 14]} />
+        <cylinderGeometry args={[0.185, 0.145, 0.42, 12]} />
       </mesh>
       <mesh position={[0, 0.40, -0.19]} rotation={[0.10, 0, 0]} material={materials.jacketAccent}>
         <boxGeometry args={[0.26, 0.06, 0.03]} />
       </mesh>
       <mesh position={[-0.17, 0.50, -0.05]} material={materials.jacketAccent}>
-        <sphereGeometry args={[0.068, 10, 10]} />
+        <sphereGeometry args={[0.068, 10, 8]} />
       </mesh>
       <mesh position={[0.17, 0.50, -0.05]} material={materials.jacketAccent}>
-        <sphereGeometry args={[0.068, 10, 10]} />
+        <sphereGeometry args={[0.068, 10, 8]} />
       </mesh>
       <mesh position={[0, 0.57, -0.06]} rotation={[0.10, 0, 0]} material={materials.bikeCarbon}>
-        <cylinderGeometry args={[0.088, 0.095, 0.05, 14]} />
+        <cylinderGeometry args={[0.088, 0.095, 0.05, 12]} />
       </mesh>
 
       {/* Tech Backpack */}
@@ -170,7 +160,7 @@ export default function Character3D({
 
       <group ref={headRef} position={[0, 0.74, -0.08]}>
         <mesh material={materials.skin}>
-          <sphereGeometry args={[0.145, 16, 16]} />
+          <sphereGeometry args={[0.145, 14, 14]} />
         </mesh>
         <mesh position={[0, -0.065, -0.03]} material={materials.skin}>
           <boxGeometry args={[0.15, 0.09, 0.16]} />
@@ -204,39 +194,33 @@ export default function Character3D({
         </mesh>
 
         {/* Modern Layered Taper-Fade & Swept Quiff Hairstyle */}
-        {/* 1. Smooth fitted crown & tapered sides/back */}
         <mesh position={[0, 0.055, 0.015]} scale={[1.03, 0.96, 1.06]} material={materials.hair} castShadow>
-          <sphereGeometry args={[0.15, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.58]} />
+          <sphereGeometry args={[0.15, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.58]} />
         </mesh>
-        {/* Smooth rounded back taper */}
         <mesh position={[0, -0.01, 0.115]} scale={[1.05, 0.95, 0.52]} material={materials.hair}>
-          <sphereGeometry args={[0.11, 18, 14]} />
+          <sphereGeometry args={[0.11, 14, 12]} />
         </mesh>
-        {/* Left & Right clean sideburns / temple fade */}
         <mesh position={[-0.132, 0.015, 0.01]} rotation={[0.15, 0, 0.12]} material={materials.hair}>
-          <capsuleGeometry args={[0.024, 0.065, 8, 12]} />
+          <capsuleGeometry args={[0.024, 0.065, 6, 10]} />
         </mesh>
         <mesh position={[0.132, 0.015, 0.01]} rotation={[0.15, 0, -0.12]} material={materials.hair}>
-          <capsuleGeometry args={[0.024, 0.065, 8, 12]} />
+          <capsuleGeometry args={[0.024, 0.065, 6, 10]} />
         </mesh>
 
-        {/* 2. Swept textured volume & layered hair waves on top */}
         <mesh position={[-0.035, 0.138, -0.035]} rotation={[-0.42, 0.18, 0.15]} scale={[1.1, 0.72, 1.45]} material={materials.hair} castShadow>
-          <sphereGeometry args={[0.068, 18, 14]} />
+          <sphereGeometry args={[0.068, 14, 12]} />
         </mesh>
         <mesh position={[0.035, 0.142, -0.025]} rotation={[-0.38, -0.15, -0.12]} scale={[1.05, 0.7, 1.4]} material={materials.hairHighlight} castShadow>
-          <sphereGeometry args={[0.064, 18, 14]} />
+          <sphereGeometry args={[0.064, 14, 12]} />
         </mesh>
-        {/* Center sculpted front quiff wave */}
         <mesh position={[-0.01, 0.145, -0.075]} rotation={[-0.55, 0.12, 0.08]} material={materials.hair} castShadow>
-          <capsuleGeometry args={[0.042, 0.095, 10, 14]} />
+          <capsuleGeometry args={[0.042, 0.095, 8, 12]} />
         </mesh>
-        {/* Side swept textured crest */}
         <mesh position={[0.048, 0.132, -0.058]} rotation={[-0.48, -0.24, -0.18]} material={materials.hairHighlight}>
-          <capsuleGeometry args={[0.034, 0.08, 10, 14]} />
+          <capsuleGeometry args={[0.034, 0.08, 8, 12]} />
         </mesh>
         <mesh position={[-0.058, 0.126, -0.045]} rotation={[-0.45, 0.22, 0.22]} material={materials.hair}>
-          <capsuleGeometry args={[0.034, 0.08, 10, 14]} />
+          <capsuleGeometry args={[0.034, 0.08, 8, 12]} />
         </mesh>
       </group>
     </group>

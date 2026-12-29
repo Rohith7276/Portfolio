@@ -43,14 +43,14 @@ export const PARIS_COLORS = {
   topBlack: '#111827',
   pantsDenim: '#1e293b',
   bootsBlack: '#09090b',
-  backpackBlack: '#09090b',
+  backpackBlack: '#090b0b',
 }
 
 function configureTexture(tex: THREE.Texture, repeatX = 1, repeatY = 1, isColor = true) {
   tex.wrapS = THREE.RepeatWrapping
   tex.wrapT = THREE.RepeatWrapping
   tex.repeat.set(repeatX, repeatY)
-  tex.anisotropy = 8
+  tex.anisotropy = 4
   if (isColor) {
     tex.colorSpace = THREE.SRGBColorSpace
   }
@@ -60,16 +60,15 @@ function configureTexture(tex: THREE.Texture, repeatX = 1, repeatY = 1, isColor 
 
 function createAsphaltTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas')
-  canvas.width = 512
-  canvas.height = 512
+  canvas.width = 256
+  canvas.height = 256
   const ctx = canvas.getContext('2d')!
   ctx.fillStyle = '#06070a'
-  ctx.fillRect(0, 0, 512, 512)
+  ctx.fillRect(0, 0, 256, 256)
 
-  // Subtle dark mineral tarmac grain
-  for (let i = 0; i < 14000; i++) {
-    const x = Math.random() * 512
-    const y = Math.random() * 512
+  for (let i = 0; i < 3500; i++) {
+    const x = Math.random() * 256
+    const y = Math.random() * 256
     const v = 6 + Math.floor(Math.random() * 14)
     ctx.fillStyle = `rgb(${v}, ${v + 1}, ${v + 3})`
     ctx.fillRect(x, y, 2, 2)
@@ -80,30 +79,30 @@ function createAsphaltTexture(): THREE.CanvasTexture {
 
 function createSidewalkTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas')
-  canvas.width = 512
-  canvas.height = 512
+  canvas.width = 256
+  canvas.height = 256
   const ctx = canvas.getContext('2d')!
   ctx.fillStyle = '#141926'
-  ctx.fillRect(0, 0, 512, 512)
+  ctx.fillRect(0, 0, 256, 256)
 
   const cols = 8
   const rows = 8
-  const w = 512 / cols
-  const h = 512 / rows
+  const w = 256 / cols
+  const h = 256 / rows
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       const shade = 20 + Math.floor(Math.random() * 14)
       ctx.fillStyle = `rgb(${shade}, ${shade + 5}, ${shade + 16})`
       const offset = r % 2 === 0 ? 0 : w * 0.5
-      ctx.fillRect((c * w + offset) % 512 + 2, r * h + 2, w - 4, h - 4)
+      ctx.fillRect((c * w + offset) % 256 + 1, r * h + 1, w - 2, h - 2)
     }
   }
   ctx.strokeStyle = 'rgba(15, 23, 42, 0.7)'
-  ctx.lineWidth = 2
+  ctx.lineWidth = 1
   for (let r = 0; r <= rows; r++) {
     ctx.beginPath()
     ctx.moveTo(0, r * h)
-    ctx.lineTo(512, r * h)
+    ctx.lineTo(256, r * h)
     ctx.stroke()
   }
 
@@ -112,16 +111,16 @@ function createSidewalkTexture(): THREE.CanvasTexture {
 
 function createSlateRoofTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas')
-  canvas.width = 256
-  canvas.height = 256
+  canvas.width = 128
+  canvas.height = 128
   const ctx = canvas.getContext('2d')!
   ctx.fillStyle = '#293548'
-  ctx.fillRect(0, 0, 256, 256)
+  ctx.fillRect(0, 0, 128, 128)
 
-  const rows = 12
-  const cols = 8
-  const w = 256 / cols
-  const h = 256 / rows
+  const rows = 8
+  const cols = 6
+  const w = 128 / cols
+  const h = 128 / rows
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       const v = 38 + Math.floor(Math.random() * 22)
@@ -133,10 +132,6 @@ function createSlateRoofTexture(): THREE.CanvasTexture {
   return configureTexture(new THREE.CanvasTexture(canvas), 4, 2, true)
 }
 
-/**
- * Loads the panoramic skyline JPG and turns its pure-black upper sky transparent
- * so buildings and lit windows blend naturally over sunset, twilight, and night skies.
- */
 function loadSkylineTexture(url: string): THREE.CanvasTexture {
   const canvas = document.createElement('canvas')
   canvas.width = 1024
@@ -176,19 +171,20 @@ function loadSkylineTexture(url: string): THREE.CanvasTexture {
   return tex
 }
 
-let cachedMaterials: ReturnType<typeof initParisMaterials> | null = null
+type LazyMatCache = {
+  haussmannFacade?: THREE.MeshStandardMaterial
+  haussmannFacadeWarm?: THREE.MeshStandardMaterial
+  techTowerFacade?: THREE.MeshStandardMaterial
+  skylineBackdrop?: THREE.MeshBasicMaterial
+}
 
 function initParisMaterials() {
-  const loader = new THREE.TextureLoader()
-  const haussmannTex = configureTexture(loader.load('/textures/haussmann-facade.jpg'), 1, 1, true)
-  const techTowerTex = configureTexture(loader.load('/textures/tech-tower-facade.jpg'), 1, 2, true)
-  const skylineTex = loadSkylineTexture('/textures/city-skyline.jpg')
-
   const asphaltTex = createAsphaltTexture()
   const sidewalkTex = createSidewalkTexture()
   const slateTex = createSlateRoofTexture()
+  const lazy: LazyMatCache = {}
 
-  return {
+  const mats = {
     facadeLight: new THREE.MeshStandardMaterial({
       color: PARIS_COLORS.stoneLight,
       roughness: 0.82,
@@ -204,37 +200,60 @@ function initParisMaterials() {
       roughness: 0.88,
       metalness: 0.05,
     }),
-    haussmannFacade: new THREE.MeshStandardMaterial({
-      map: haussmannTex,
-      emissiveMap: haussmannTex,
-      emissive: new THREE.Color('#ffd6a5'),
-      emissiveIntensity: 0.28,
-      roughness: 0.72,
-      metalness: 0.06,
-    }),
-    haussmannFacadeWarm: new THREE.MeshStandardMaterial({
-      map: haussmannTex,
-      color: new THREE.Color('#f7e6dc'),
-      emissiveMap: haussmannTex,
-      emissive: new THREE.Color('#ffcf91'),
-      emissiveIntensity: 0.34,
-      roughness: 0.75,
-      metalness: 0.05,
-    }),
-    techTowerFacade: new THREE.MeshStandardMaterial({
-      map: techTowerTex,
-      emissiveMap: techTowerTex,
-      emissive: new THREE.Color('#bae6fd'),
-      emissiveIntensity: 0.42,
-      roughness: 0.16,
-      metalness: 0.62,
-    }),
-    skylineBackdrop: new THREE.MeshBasicMaterial({
-      map: skylineTex,
-      transparent: true,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    }),
+    get haussmannFacade() {
+      if (!lazy.haussmannFacade) {
+        const tex = configureTexture(new THREE.TextureLoader().load('/textures/haussmann-facade.jpg'), 1, 1, true)
+        lazy.haussmannFacade = new THREE.MeshStandardMaterial({
+          map: tex,
+          emissiveMap: tex,
+          emissive: new THREE.Color('#ffd6a5'),
+          emissiveIntensity: 0.28,
+          roughness: 0.72,
+          metalness: 0.06,
+        })
+      }
+      return lazy.haussmannFacade
+    },
+    get haussmannFacadeWarm() {
+      if (!lazy.haussmannFacadeWarm) {
+        const tex = configureTexture(new THREE.TextureLoader().load('/textures/haussmann-facade.jpg'), 1, 1, true)
+        lazy.haussmannFacadeWarm = new THREE.MeshStandardMaterial({
+          map: tex,
+          color: new THREE.Color('#f7e6dc'),
+          emissiveMap: tex,
+          emissive: new THREE.Color('#ffcf91'),
+          emissiveIntensity: 0.34,
+          roughness: 0.75,
+          metalness: 0.05,
+        })
+      }
+      return lazy.haussmannFacadeWarm
+    },
+    get techTowerFacade() {
+      if (!lazy.techTowerFacade) {
+        const tex = configureTexture(new THREE.TextureLoader().load('/textures/tech-tower-facade.jpg'), 1, 2, true)
+        lazy.techTowerFacade = new THREE.MeshStandardMaterial({
+          map: tex,
+          emissiveMap: tex,
+          emissive: new THREE.Color('#bae6fd'),
+          emissiveIntensity: 0.42,
+          roughness: 0.16,
+          metalness: 0.62,
+        })
+      }
+      return lazy.techTowerFacade
+    },
+    get skylineBackdrop() {
+      if (!lazy.skylineBackdrop) {
+        lazy.skylineBackdrop = new THREE.MeshBasicMaterial({
+          map: loadSkylineTexture('/textures/city-skyline.jpg'),
+          transparent: true,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        })
+      }
+      return lazy.skylineBackdrop
+    },
     mansardRoof: new THREE.MeshStandardMaterial({
       map: slateTex,
       roughness: 0.58,
@@ -494,7 +513,11 @@ function initParisMaterials() {
       roughness: 0.75,
     }),
   }
+
+  return mats
 }
+
+let cachedMaterials: ReturnType<typeof initParisMaterials> | null = null
 
 export function createParisMaterials() {
   if (!cachedMaterials) {

@@ -1,20 +1,16 @@
 import { useRef, useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import { journeyStore } from './journeyStore'
+import { journeyStore, liveSim } from './journeyStore'
 
-interface ByteRobotProps {
-  bikePosition: [number, number, number]
-  mood?: 'idle' | 'wave' | 'celebrate' | 'talking'
-}
-
-export default function ByteRobot3D({ bikePosition, mood = 'idle' }: ByteRobotProps) {
-  const [bx, by, bz] = bikePosition
+export default function ByteRobot3D() {
   const robotGroupRef = useRef<THREE.Group>(null)
   const leftHandRef = useRef<THREE.Group>(null)
   const rightHandRef = useRef<THREE.Group>(null)
   const headRef = useRef<THREE.Group>(null)
-  const thrusterRef = useRef<THREE.PointLight>(null)
+  const leftEyeRef = useRef<THREE.Mesh>(null)
+  const rightEyeRef = useRef<THREE.Mesh>(null)
+  const thrusterGlowRef = useRef<THREE.Mesh>(null)
 
   const materials = useMemo(() => {
     return {
@@ -43,12 +39,20 @@ export default function ByteRobot3D({ bikePosition, mood = 'idle' }: ByteRobotPr
         metalness: 0.6,
         roughness: 0.2,
       }),
+      thrusterAura: new THREE.MeshBasicMaterial({
+        color: '#38bdf8',
+        transparent: true,
+        opacity: 0.45,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
     }
   }, [])
 
   useFrame((state) => {
     if (!robotGroupRef.current) return
     const time = state.clock.elapsedTime
+    const { x: bx, y: by, z: bz, byteMood: mood } = liveSim
 
     const targetX = bx + 1.65 + Math.sin(time * 1.5) * 0.12
     const targetY = by + 1.45 + Math.sin(time * 2.8) * 0.10
@@ -80,8 +84,17 @@ export default function ByteRobot3D({ bikePosition, mood = 'idle' }: ByteRobotPr
       headRef.current.rotation.z = Math.sin(time * 1.6) * 0.06
     }
 
-    if (thrusterRef.current) {
-      thrusterRef.current.intensity = 2.0 + Math.sin(time * 10) * 0.8
+    const eyeMat = mood === 'celebrate' ? materials.goldGlow : materials.cyanGlow
+    if (leftEyeRef.current && leftEyeRef.current.material !== eyeMat) {
+      leftEyeRef.current.material = eyeMat
+    }
+    if (rightEyeRef.current && rightEyeRef.current.material !== eyeMat) {
+      rightEyeRef.current.material = eyeMat
+    }
+
+    if (thrusterGlowRef.current) {
+      const pulse = 0.9 + Math.sin(time * 10) * 0.22
+      thrusterGlowRef.current.scale.setScalar(pulse)
     }
   })
 
@@ -107,44 +120,46 @@ export default function ByteRobot3D({ bikePosition, mood = 'idle' }: ByteRobotPr
     <group ref={robotGroupRef} onClick={handleClickByte}>
       <group ref={headRef}>
         <mesh material={materials.bodyWhite} castShadow>
-          <sphereGeometry args={[0.32, 24, 24]} />
+          <sphereGeometry args={[0.32, 18, 16]} />
         </mesh>
         <mesh position={[0, 0.04, 0.22]} material={materials.darkVisor}>
           <boxGeometry args={[0.42, 0.22, 0.15]} />
         </mesh>
-        <mesh position={[-0.1, 0.06, 0.3]} material={mood === 'celebrate' ? materials.goldGlow : materials.cyanGlow}>
+        <mesh ref={leftEyeRef} position={[-0.1, 0.06, 0.3]} material={materials.cyanGlow}>
           <planeGeometry args={[0.07, 0.04]} />
         </mesh>
-        <mesh position={[0.1, 0.06, 0.3]} material={mood === 'celebrate' ? materials.goldGlow : materials.cyanGlow}>
+        <mesh ref={rightEyeRef} position={[0.1, 0.06, 0.3]} material={materials.cyanGlow}>
           <planeGeometry args={[0.07, 0.04]} />
         </mesh>
         <mesh position={[-0.34, 0.12, 0]} material={materials.earAntenna}>
-          <capsuleGeometry args={[0.04, 0.14, 8, 12]} />
+          <capsuleGeometry args={[0.04, 0.14, 6, 10]} />
         </mesh>
         <mesh position={[0.34, 0.12, 0]} material={materials.earAntenna}>
-          <capsuleGeometry args={[0.04, 0.14, 8, 12]} />
+          <capsuleGeometry args={[0.04, 0.14, 6, 10]} />
         </mesh>
         <mesh position={[0, 0.38, 0]} material={materials.cyanGlow}>
-          <torusGeometry args={[0.06, 0.015, 8, 16]} />
+          <torusGeometry args={[0.06, 0.015, 8, 14]} />
         </mesh>
       </group>
 
       <group ref={leftHandRef} position={[-0.38, -0.12, 0.08]}>
         <mesh material={materials.bodyWhite}>
-          <sphereGeometry args={[0.07, 12, 12]} />
+          <sphereGeometry args={[0.07, 10, 10]} />
         </mesh>
       </group>
 
       <group ref={rightHandRef} position={[0.38, -0.12, 0.08]}>
         <mesh material={materials.bodyWhite}>
-          <sphereGeometry args={[0.07, 12, 12]} />
+          <sphereGeometry args={[0.07, 10, 10]} />
         </mesh>
       </group>
 
       <mesh position={[0, -0.34, 0]} material={materials.cyanGlow}>
-        <cylinderGeometry args={[0.12, 0.04, 0.1, 16]} />
+        <cylinderGeometry args={[0.12, 0.04, 0.1, 14]} />
       </mesh>
-      <pointLight ref={thrusterRef} position={[0, -0.45, 0]} color="#38bdf8" intensity={2.2} distance={5} />
+      <mesh ref={thrusterGlowRef} position={[0, -0.45, 0]} material={materials.thrusterAura}>
+        <sphereGeometry args={[0.24, 10, 8]} />
+      </mesh>
     </group>
   )
 }

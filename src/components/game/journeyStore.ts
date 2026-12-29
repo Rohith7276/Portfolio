@@ -41,6 +41,7 @@ export interface JourneyState {
   isMenuOpen: boolean
   isBraking: boolean
   isAccelerating: boolean
+  isReversing: boolean
   collectedSparks: string[]
   activeSparkNotification: { name: string; category: string } | null
   cinematicCameraMode: 'normal' | 'bridge' | 'trophy' | 'arrival'
@@ -53,6 +54,52 @@ export interface JourneyState {
   discoveredCharacters: string[]
   byteMood: 'idle' | 'wave' | 'celebrate' | 'talking'
   sunoPlayerOpen: boolean
+}
+
+/**
+ * High-frequency mutable simulation state read directly inside R3F `useFrame`
+ * loops to keep 60 FPS motion completely free of React re-renders.
+ */
+export interface LiveSimState {
+  phase: JourneyPhase
+  progress: number
+  distance: number
+  speed: number
+  x: number
+  y: number
+  z: number
+  steerAngle: number
+  leanAngle: number
+  mountingProgress: number
+  isBraking: boolean
+  isAccelerating: boolean
+  isReversing: boolean
+  mobileDrive: boolean
+  mobileReverse: boolean
+  cinematicCameraMode: 'normal' | 'bridge' | 'trophy' | 'arrival'
+  byteMood: 'idle' | 'wave' | 'celebrate' | 'talking'
+  jumpVersion: number
+}
+
+export const liveSim: LiveSimState = {
+  phase: 'opening',
+  progress: 0,
+  distance: 0,
+  speed: 0,
+  x: 0,
+  y: 0,
+  z: 0,
+  steerAngle: 0,
+  leanAngle: 0,
+  mountingProgress: 0,
+  isBraking: false,
+  isAccelerating: false,
+  isReversing: false,
+  mobileDrive: false,
+  mobileReverse: false,
+  cinematicCameraMode: 'normal',
+  byteMood: 'idle',
+  jumpVersion: 0,
 }
 
 const initialState: JourneyState = {
@@ -69,6 +116,7 @@ const initialState: JourneyState = {
   isMenuOpen: false,
   isBraking: false,
   isAccelerating: false,
+  isReversing: false,
   collectedSparks: [],
   activeSparkNotification: null,
   cinematicCameraMode: 'normal',
@@ -92,7 +140,23 @@ class JourneyStore {
   }
 
   public setState(partial: Partial<JourneyState>) {
+    let changed = false
+    for (const key in partial) {
+      if (
+        Object.prototype.hasOwnProperty.call(partial, key) &&
+        this.state[key as keyof JourneyState] !== partial[key as keyof JourneyState]
+      ) {
+        changed = true
+        break
+      }
+    }
+    if (!changed) return
+
     this.state = { ...this.state, ...partial }
+    if (partial.phase !== undefined) liveSim.phase = partial.phase
+    if (partial.cinematicCameraMode !== undefined) liveSim.cinematicCameraMode = partial.cinematicCameraMode
+    if (partial.byteMood !== undefined) liveSim.byteMood = partial.byteMood
+    if (partial.isAccelerating !== undefined) liveSim.isAccelerating = partial.isAccelerating
     this.notify()
   }
 
@@ -112,6 +176,9 @@ class JourneyStore {
 
   public startMounting() {
     if (this.state.phase !== 'opening') return
+    liveSim.phase = 'mounting'
+    liveSim.mountingProgress = 0
+    liveSim.byteMood = 'wave'
     this.setState({
       phase: 'mounting',
       mountingProgress: 0,
@@ -127,10 +194,13 @@ class JourneyStore {
   }
 
   public finishMounting() {
+    liveSim.phase = 'riding'
+    liveSim.mountingProgress = 1
+    liveSim.byteMood = 'idle'
     this.setState({ phase: 'riding', mountingProgress: 1, byteMood: 'idle' })
   }
 
-  public setProgress(progress: number) {
+  private computeDerivedFromProgress(progress: number) {
     const clamped = Math.max(0, Math.min(1, progress))
     const distance = clamped * ROAD_TOTAL_LENGTH
     const currentZ = -distance
@@ -169,17 +239,109 @@ class JourneyStore {
     }
 
     const collected = INNOVATION_SPARKS.filter((s) => currentZ <= s.zPos).map((s) => s.id)
-
     const isArrived = clamped >= 0.985
-    this.setState({
-      progress: clamped,
+
+    return {
+      clamped,
       distance,
-      activeWorldIndex: activeWorld,
-      weatherState: weather,
-      cinematicCameraMode: camMode,
-      collectedSparks: collected,
-      byteMood: mood,
-      phase: isArrived ? 'arrived' : (this.state.phase === 'opening' ? 'opening' : 'riding'),
+      activeWorld,
+      weather,
+      camMode,
+      mood,
+      collected,
+      phase: isArrived
+        ? ('arrived' as JourneyPhase)
+        : this.state.phase === 'opening'
+          ? ('opening' as JourneyPhase)
+          : ('riding' as JourneyPhase),
+    }
+  }
+
+  /**
+   * Single atomic HUD telemetry update from the 3D physics loop.
+   * Avoids double notifications and skips array allocations when sparks unchanged.
+   */
+  public syncTelemetry(
+    progress: number,
+    roundedDistance: number,
+    speedKmH: number,
+    lateralOffset: number,
+    steerAngle: number,
+    leanAngle: number,
+    isBraking: boolean,
+    isAccelerating: boolean,
+    isReversing: boolean = false
+  ) {
+    const derived = this.computeDerivedFromProgress(progress)
+    const prevSparks = this.state.collectedSparks
+    const sparksChanged =
+      derived.collected.length !== prevSparks.length ||
+      derived.collected.some((id, idx) => id !== prevSparks[idx])
+
+    const nextPhase: JourneyPhase =
+      derived.phase === 'arrived' && isReversing ? 'riding' : derived.phase
+
+    liveSim.cinematicCameraMode = derived.camMode
+    liveSim.byteMood = derived.mood
+    if (nextPhase !== this.state.phase) {
+      liveSim.phase = nextPhase
+    }
+
+    const nextProgress = Math.round(derived.clamped * 1000) / 1000
+    const hudChanged =
+      this.state.speed !== speedKmH ||
+      this.state.distance !== roundedDistance ||
+      this.state.activeWorldIndex !== derived.activeWorld ||
+      this.state.weatherState !== derived.weather ||
+      this.state.phase !== nextPhase ||
+      this.state.cinematicCameraMode !== derived.camMode ||
+      this.state.byteMood !== derived.mood ||
+      this.state.isReversing !== isReversing ||
+      sparksChanged ||
+      Math.abs(this.state.progress - nextProgress) >= 0.005
+
+    if (!hudChanged) return
+
+    this.state = {
+      ...this.state,
+      progress: nextProgress,
+      distance: roundedDistance,
+      speed: speedKmH,
+      lateralOffset,
+      steerAngle,
+      leanAngle,
+      activeWorldIndex: derived.activeWorld,
+      weatherState: derived.weather,
+      cinematicCameraMode: derived.camMode,
+      collectedSparks: sparksChanged ? derived.collected : prevSparks,
+      byteMood: derived.mood,
+      phase: nextPhase,
+      isBraking,
+      isAccelerating,
+      isReversing,
+    }
+    this.notify()
+  }
+
+  public setProgress(progress: number) {
+    const derived = this.computeDerivedFromProgress(progress)
+    liveSim.progress = derived.clamped
+    liveSim.distance = derived.distance
+    liveSim.z = -derived.distance
+    liveSim.phase = derived.phase
+    liveSim.cinematicCameraMode = derived.camMode
+    liveSim.byteMood = derived.mood
+    liveSim.jumpVersion += 1
+
+    this.setState({
+      progress: derived.clamped,
+      distance: Math.round(derived.distance),
+      activeWorldIndex: derived.activeWorld,
+      weatherState: derived.weather,
+      cinematicCameraMode: derived.camMode,
+      collectedSparks: derived.collected,
+      byteMood: derived.mood,
+      phase: derived.phase,
     })
   }
 
@@ -233,6 +395,8 @@ class JourneyStore {
     const world = WORLDS[worldIndex]
     if (!world) return
     if (this.state.phase === 'opening') {
+      liveSim.phase = 'riding'
+      liveSim.mountingProgress = 1
       this.setState({ phase: 'riding', mountingProgress: 1 })
     }
     this.setProgress(world.startProgress)
@@ -240,41 +404,69 @@ class JourneyStore {
   }
 
   public restartJourney() {
-    this.setState({
-      phase: 'opening',
-      progress: 0,
-      distance: 0,
-      speed: 0,
-      lateralOffset: 0,
-      steerAngle: 0,
-      leanAngle: 0,
-      mountingProgress: 0,
-      activeWorldIndex: 0,
-      isMenuOpen: false,
-      collectedSparks: [],
-      activeSparkNotification: null,
-      cinematicCameraMode: 'normal',
-      weatherState: 'clear',
-      activeProjectPreview: null,
-      activeConstellation: null,
-      discoveredEasterEggs: [],
-      activeDialogue: null,
-      journalOpen: false,
-      discoveredCharacters: [],
-      byteMood: 'idle',
-      sunoPlayerOpen: false,
-    })
+    liveSim.phase = 'opening'
+    liveSim.progress = 0
+    liveSim.distance = 0
+    liveSim.speed = 0
+    liveSim.x = 0
+    liveSim.y = 0
+    liveSim.z = 0
+    liveSim.steerAngle = 0
+    liveSim.leanAngle = 0
+    liveSim.mountingProgress = 0
+    liveSim.isBraking = false
+    liveSim.isAccelerating = false
+    liveSim.isReversing = false
+    liveSim.mobileDrive = false
+    liveSim.mobileReverse = false
+    liveSim.cinematicCameraMode = 'normal'
+    liveSim.byteMood = 'idle'
+    liveSim.jumpVersion += 1
+
+    this.state = { ...initialState }
+    this.notify()
   }
 
   public setAccelerating(isAccelerating: boolean) {
+    liveSim.mobileDrive = isAccelerating
+    if (isAccelerating) {
+      liveSim.mobileReverse = false
+    }
+    liveSim.isAccelerating = isAccelerating
     this.setState({ isAccelerating })
+  }
+
+  public setReversing(isReversing: boolean) {
+    liveSim.mobileReverse = isReversing
+    if (isReversing) {
+      liveSim.mobileDrive = false
+      if (this.state.phase === 'arrived') {
+        liveSim.phase = 'riding'
+        this.setState({ phase: 'riding', isReversing: true })
+        return
+      }
+    }
+    liveSim.isReversing = isReversing
+    this.setState({ isReversing })
   }
 
   public nudgeForward(amount: number = 0.03) {
     if (this.state.phase === 'opening') {
+      liveSim.phase = 'riding'
+      liveSim.mountingProgress = 1
       this.setState({ phase: 'riding', mountingProgress: 1 })
     }
-    const newProg = Math.min(1, this.state.progress + amount)
+    const newProg = Math.min(1, liveSim.progress + amount)
+    this.setProgress(newProg)
+  }
+
+  public nudgeBackward(amount: number = 0.03) {
+    if (this.state.phase === 'opening') return
+    if (this.state.phase === 'arrived') {
+      liveSim.phase = 'riding'
+      this.setState({ phase: 'riding' })
+    }
+    const newProg = Math.max(0, liveSim.progress - amount)
     this.setProgress(newProg)
   }
 

@@ -2,12 +2,8 @@ import { useRef, useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { Text } from './GameText'
 import * as THREE from 'three'
-import { journeyStore } from './journeyStore'
+import { journeyStore, liveSim } from './journeyStore'
 import { audioEngine } from '../../utils/audio'
-
-interface RoadsideCharactersProps {
-  bikePosition: [number, number, number]
-}
 
 interface CharacterDefinition {
   id: string
@@ -68,9 +64,9 @@ const CHARACTERS: CharacterDefinition[] = [
   },
 ]
 
-export default function RoadsideCharacters3D({ bikePosition }: RoadsideCharactersProps) {
-  const [bx, , bz] = bikePosition
+export default function RoadsideCharacters3D() {
   const armRefs = useRef<{ [key: string]: THREE.Group | null }>({})
+  const groupRefs = useRef<{ [key: string]: THREE.Group | null }>({})
   const lastSpokenChar = useRef<string | null>(null)
 
   const sharedMats = useMemo(() => {
@@ -85,8 +81,16 @@ export default function RoadsideCharacters3D({ bikePosition }: RoadsideCharacter
 
   useFrame((state) => {
     const time = state.clock.elapsedTime
+    const { x: bx, z: bz } = liveSim
 
     for (const char of CHARACTERS) {
+      const dz = Math.abs(bz - char.position[2])
+      const grp = groupRefs.current[char.id]
+      if (grp) {
+        grp.visible = dz < 260
+      }
+      if (dz >= 260) continue
+
       const dist = Math.hypot(bx - char.position[0], bz - char.position[2])
       const arm = armRefs.current[char.id]
 
@@ -94,7 +98,7 @@ export default function RoadsideCharacters3D({ bikePosition }: RoadsideCharacter
         arm.rotation.z = Math.sin(time * 5) * 0.35 + 0.5
       }
 
-      if (dist < 8.5 && Math.abs(bz - char.position[2]) < 5.0) {
+      if (dist < 8.5 && dz < 5.0) {
         if (lastSpokenChar.current !== char.id) {
           lastSpokenChar.current = char.id
           audioEngine.playCharacterMeet()
@@ -135,6 +139,9 @@ export default function RoadsideCharacters3D({ bikePosition }: RoadsideCharacter
         return (
           <group
             key={char.id}
+            ref={(el) => {
+              groupRefs.current[char.id] = el
+            }}
             position={char.position}
             rotation={[0, isLeft ? Math.PI / 4 : -Math.PI / 4, 0]}
             onClick={(e) => {
@@ -143,11 +150,11 @@ export default function RoadsideCharacters3D({ bikePosition }: RoadsideCharacter
             }}
           >
             <mesh position={[0, 0.1, 0]}>
-              <cylinderGeometry args={[1.2, 1.4, 0.2, 24]} />
+              <cylinderGeometry args={[1.2, 1.4, 0.2, 16]} />
               <meshStandardMaterial color="#111827" metalness={0.5} roughness={0.4} />
             </mesh>
             <mesh position={[0, 0.21, 0]}>
-              <ringGeometry args={[0.9, 1.15, 24]} />
+              <ringGeometry args={[0.9, 1.15, 18]} />
               <meshStandardMaterial
                 color={char.accentColor}
                 emissive={char.accentColor}
@@ -156,23 +163,23 @@ export default function RoadsideCharacters3D({ bikePosition }: RoadsideCharacter
               />
             </mesh>
 
-            <mesh position={[-0.18, 0.65, 0]} material={sharedMats.pants} castShadow>
+            <mesh position={[-0.18, 0.65, 0]} material={sharedMats.pants}>
               <capsuleGeometry args={[0.1, 0.6, 6, 8]} />
             </mesh>
-            <mesh position={[0.18, 0.65, 0]} material={sharedMats.pants} castShadow>
+            <mesh position={[0.18, 0.65, 0]} material={sharedMats.pants}>
               <capsuleGeometry args={[0.1, 0.6, 6, 8]} />
             </mesh>
 
-            <mesh position={[0, 1.35, 0]} castShadow>
-              <capsuleGeometry args={[0.22, 0.55, 8, 12]} />
+            <mesh position={[0, 1.35, 0]}>
+              <capsuleGeometry args={[0.22, 0.55, 6, 10]} />
               <meshStandardMaterial color={char.clothingColor} roughness={0.5} />
             </mesh>
 
-            <mesh position={[0, 1.9, 0]} material={sharedMats.skin} castShadow>
-              <sphereGeometry args={[0.19, 16, 16]} />
+            <mesh position={[0, 1.9, 0]} material={sharedMats.skin}>
+              <sphereGeometry args={[0.19, 14, 12]} />
             </mesh>
             <mesh position={[0, 1.98, -0.02]} material={sharedMats.hair}>
-              <sphereGeometry args={[0.2, 16, 16, 0, Math.PI * 2, 0, Math.PI * 0.6]} />
+              <sphereGeometry args={[0.2, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.6]} />
             </mesh>
 
             <mesh position={[-0.3, 1.3, 0.12]} rotation={[0.4, 0, 0.2]} material={sharedMats.skin}>

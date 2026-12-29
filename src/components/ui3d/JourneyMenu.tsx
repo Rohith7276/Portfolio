@@ -8,7 +8,14 @@ export default function JourneyMenu() {
   const [jState, setJState] = useState<JourneyState>(() => journeyStore.getState())
 
   useEffect(() => {
-    return journeyStore.subscribe(setJState)
+    return journeyStore.subscribe((next) => {
+      setJState((prev) =>
+        prev.isMenuOpen === next.isMenuOpen &&
+        prev.activeWorldIndex === next.activeWorldIndex
+          ? prev
+          : next
+      )
+    })
   }, [])
 
   if (!jState.isMenuOpen) return null

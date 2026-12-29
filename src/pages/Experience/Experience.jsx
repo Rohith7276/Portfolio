@@ -16,6 +16,17 @@ import {
   ShieldCheck,
 } from "lucide-react";
 
+const FLOATING_PARTICLES = [
+  { top: "12%", left: "8%", delay: "0s" },
+  { top: "28%", left: "82%", delay: "1.2s" },
+  { top: "45%", left: "18%", delay: "2.4s" },
+  { top: "62%", left: "74%", delay: "0.8s" },
+  { top: "78%", left: "26%", delay: "3.1s" },
+  { top: "18%", left: "54%", delay: "1.9s" },
+  { top: "84%", left: "88%", delay: "4.0s" },
+  { top: "52%", left: "46%", delay: "2.8s" },
+];
+
 const stats = [
   {
     icon: Zap,
@@ -289,14 +300,14 @@ const ExperienceSection = () => {
 
         {/* Animated particles */}
         <div className="absolute inset-0 pointer-events-none">
-          {[...Array(20)].map((_, i) => (
+          {FLOATING_PARTICLES.map((p, i) => (
             <div
               key={i}
               className="absolute w-2 h-2 bg-blue-500/20 rounded-full animate-float"
               style={{
-                top: `${Math.random() * 100}%`,
-                left: `${Math.random() * 100}%`,
-                animationDelay: `${Math.random() * 5}s`,
+                top: p.top,
+                left: p.left,
+                animationDelay: p.delay,
               }}
             />
           ))}

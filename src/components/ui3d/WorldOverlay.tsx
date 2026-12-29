@@ -191,7 +191,15 @@ export default function WorldOverlay() {
   const touchStartY = useRef<number | null>(null)
 
   useEffect(() => {
-    return journeyStore.subscribe(setJState)
+    return journeyStore.subscribe((next) => {
+      setJState((prev) =>
+        prev.phase === next.phase &&
+        prev.activeWorldIndex === next.activeWorldIndex &&
+        prev.collectedSparks.length === next.collectedSparks.length
+          ? prev
+          : next
+      )
+    })
   }, [])
 
   if (jState.phase === 'opening') return null

@@ -1,29 +1,20 @@
-import { useRef, useMemo } from 'react'
+import { useRef, useMemo, useEffect } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { createParisMaterials } from './parisMaterials'
-
-interface MotorcycleProps {
-  speed: number
-  steerAngle: number
-  leanAngle: number
-  isBraking: boolean
-  isAccelerating?: boolean
-  headlightOn: boolean
-  distanceTraveled: number
-}
+import { liveSim } from './journeyStore'
 
 /**
  * Wide low-profile superbike sport wheel with multi-spoke alloy rim,
  * slotted brake rotor, and gold axle.
  */
-function SportWheel({ rotationAngle, isFront = false }: { rotationAngle: number; isFront?: boolean }) {
+function SportWheel({ isFront = false }: { isFront?: boolean }) {
   const wheelRef = useRef<THREE.Group>(null)
   const materials = useMemo(() => createParisMaterials(), [])
 
   useFrame(() => {
     if (wheelRef.current) {
-      wheelRef.current.rotation.x = -rotationAngle
+      wheelRef.current.rotation.x = liveSim.z / 0.335
     }
   })
 
@@ -34,11 +25,11 @@ function SportWheel({ rotationAngle, isFront = false }: { rotationAngle: number;
   return (
     <group ref={wheelRef}>
       <mesh rotation={[0, Math.PI / 2, 0]} material={materials.scooterTire} castShadow>
-        <torusGeometry args={[tireRadius, tireTube, 18, 36]} />
+        <torusGeometry args={[tireRadius, tireTube, 14, 28]} />
       </mesh>
 
       <mesh rotation={[0, 0, Math.PI / 2]} material={materials.frameMetal}>
-        <cylinderGeometry args={[0.19, 0.19, isFront ? 0.11 : 0.15, 24]} />
+        <cylinderGeometry args={[0.19, 0.19, isFront ? 0.11 : 0.15, 20]} />
       </mesh>
 
       {[0, 1, 2, 3, 4].map((idx) => (
@@ -51,58 +42,56 @@ function SportWheel({ rotationAngle, isFront = false }: { rotationAngle: number;
         </mesh>
       ))}
 
-      {/* Outer Blue Neon Rim Rings (visible on BOTH front and rear wheels) */}
+      {/* Outer Blue Neon Rim Rings */}
       <mesh position={[-rimSide, 0, 0]} rotation={[0, Math.PI / 2, 0]} material={materials.wheelNeonBlue}>
-        <torusGeometry args={[0.20, 0.012, 10, 36]} />
+        <torusGeometry args={[0.20, 0.012, 8, 28]} />
       </mesh>
       <mesh position={[rimSide, 0, 0]} rotation={[0, Math.PI / 2, 0]} material={materials.wheelNeonBlue}>
-        <torusGeometry args={[0.20, 0.012, 10, 36]} />
+        <torusGeometry args={[0.20, 0.012, 8, 28]} />
       </mesh>
 
       {/* Inner Hub Blue Neon Rings */}
       <mesh position={[-(rimSide - 0.008), 0, 0]} rotation={[0, Math.PI / 2, 0]} material={materials.wheelNeonBlue}>
-        <torusGeometry args={[0.115, 0.008, 8, 28]} />
+        <torusGeometry args={[0.115, 0.008, 8, 24]} />
       </mesh>
       <mesh position={[rimSide - 0.008, 0, 0]} rotation={[0, Math.PI / 2, 0]} material={materials.wheelNeonBlue}>
-        <torusGeometry args={[0.115, 0.008, 8, 28]} />
+        <torusGeometry args={[0.115, 0.008, 8, 24]} />
       </mesh>
 
       <mesh position={[isFront ? -0.07 : 0.085, 0, 0]} rotation={[0, 0, Math.PI / 2]} material={materials.scooterChrome}>
-        <cylinderGeometry args={[0.145, 0.145, 0.012, 24]} />
+        <cylinderGeometry args={[0.145, 0.145, 0.012, 20]} />
       </mesh>
       {isFront && (
         <mesh position={[0.07, 0, 0]} rotation={[0, 0, Math.PI / 2]} material={materials.scooterChrome}>
-          <cylinderGeometry args={[0.145, 0.145, 0.012, 24]} />
+          <cylinderGeometry args={[0.145, 0.145, 0.012, 20]} />
         </mesh>
       )}
 
       <mesh rotation={[0, 0, Math.PI / 2]} material={materials.forkGold}>
-        <cylinderGeometry args={[0.032, 0.032, isFront ? 0.18 : 0.22, 12]} />
+        <cylinderGeometry args={[0.032, 0.032, isFront ? 0.18 : 0.22, 10]} />
       </mesh>
     </group>
   )
 }
 
-export default function Motorcycle3D({
-  speed,
-  steerAngle,
-  leanAngle,
-  isBraking,
-  isAccelerating,
-  headlightOn,
-  distanceTraveled,
-}: MotorcycleProps) {
+export default function Motorcycle3D() {
   const chassisRef = useRef<THREE.Group>(null)
   const frontForkRef = useRef<THREE.Group>(null)
+  const headlightRef = useRef<THREE.SpotLight>(null)
+  const headlightTarget = useMemo(() => new THREE.Object3D(), [])
   const materials = useMemo(() => createParisMaterials(), [])
 
-  const wheelAngle = distanceTraveled / 0.335
+  useEffect(() => {
+    headlightTarget.position.set(0, -0.3, -24)
+  }, [headlightTarget])
 
   useFrame((state) => {
     const time = state.clock.elapsedTime
+    const { speed, steerAngle, leanAngle, isBraking, isAccelerating, isReversing, phase, z } = liveSim
+
     if (chassisRef.current) {
       const vibration = speed > 2 ? Math.sin(time * 55) * 0.001 : 0
-      const pitch = isAccelerating ? -0.024 : isBraking ? 0.034 : 0
+      const pitch = isAccelerating ? -0.024 : isBraking ? 0.034 : isReversing ? 0.018 : 0
 
       chassisRef.current.rotation.z = THREE.MathUtils.lerp(chassisRef.current.rotation.z, leanAngle + vibration, 0.18)
       chassisRef.current.rotation.x = THREE.MathUtils.lerp(chassisRef.current.rotation.x, pitch, 0.15)
@@ -112,14 +101,24 @@ export default function Motorcycle3D({
     if (frontForkRef.current) {
       frontForkRef.current.rotation.y = THREE.MathUtils.lerp(frontForkRef.current.rotation.y, steerAngle, 0.22)
     }
+
+    if (headlightRef.current) {
+      headlightRef.current.visible = phase !== 'opening'
+      headlightRef.current.intensity = z <= -990 ? 5.5 : 3.2
+    }
   })
 
   return (
     <group ref={chassisRef} position={[0, 0, 0]}>
-      {/* Rear Wheel, Swingarm, Neon Underglow & Carbon Hugger */}
+      {/* Ground neon underglow pool (zero shader light cost) */}
+      <mesh position={[0, 0.055, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[0.9, 1.9]} />
+        <meshBasicMaterial color="#0ea5e9" transparent opacity={0.14} blending={THREE.AdditiveBlending} depthWrite={false} />
+      </mesh>
+
+      {/* Rear Wheel, Swingarm & Carbon Hugger */}
       <group position={[0, 0.335, 0.68]}>
-        <SportWheel rotationAngle={wheelAngle} />
-        <pointLight position={[0, -0.04, 0]} color="#0ea5e9" intensity={2.2} distance={3.2} />
+        <SportWheel />
         <mesh position={[0, 0.26, -0.06]} rotation={[-0.35, 0, 0]} material={materials.bikeCarbon}>
           <boxGeometry args={[0.20, 0.03, 0.32]} />
         </mesh>
@@ -153,13 +152,13 @@ export default function Motorcycle3D({
       {/* Upswept Titanium Race Exhaust */}
       <group position={[0.20, 0.34, 0.34]} rotation={[0.42, 0.08, 0]}>
         <mesh material={materials.scooterChrome}>
-          <cylinderGeometry args={[0.024, 0.028, 0.36, 12]} />
+          <cylinderGeometry args={[0.024, 0.028, 0.36, 10]} />
         </mesh>
         <mesh position={[0.01, 0.02, 0.26]} rotation={[Math.PI / 2, 0, 0]} material={materials.scooterChrome} castShadow>
-          <cylinderGeometry args={[0.048, 0.038, 0.38, 14]} />
+          <cylinderGeometry args={[0.048, 0.038, 0.38, 12]} />
         </mesh>
         <mesh position={[0.01, 0.02, 0.46]} rotation={[Math.PI / 2, 0, 0]} material={materials.bikeCarbon}>
-          <cylinderGeometry args={[0.042, 0.048, 0.05, 14]} />
+          <cylinderGeometry args={[0.042, 0.048, 0.05, 12]} />
         </mesh>
       </group>
 
@@ -169,7 +168,7 @@ export default function Motorcycle3D({
           <boxGeometry args={[0.36, 0.22, 0.46]} />
         </mesh>
         <mesh position={[0, 0.08, -0.02]} rotation={[0.18, 0, 0]} material={materials.scooterBody} castShadow>
-          <sphereGeometry args={[0.175, 16, 12]} />
+          <sphereGeometry args={[0.175, 14, 10]} />
         </mesh>
         <mesh position={[0, 0.135, -0.03]} rotation={[0.15, 0, 0]} material={materials.scooterCowlCream}>
           <boxGeometry args={[0.07, 0.02, 0.36]} />
@@ -236,18 +235,17 @@ export default function Motorcycle3D({
 
       {/* Inverted USD Front Forks, Nose Cowl & Clip-On Bars */}
       <group ref={frontForkRef} position={[0, 0.335, -0.66]}>
-        <SportWheel rotationAngle={wheelAngle} isFront />
-        <pointLight position={[0, -0.04, 0]} color="#0ea5e9" intensity={2.2} distance={3.2} />
+        <SportWheel isFront />
 
         <mesh position={[0, 0.27, -0.04]} rotation={[-0.22, 0, 0]} material={materials.bikeCarbon} castShadow>
           <boxGeometry args={[0.17, 0.04, 0.34]} />
         </mesh>
 
         <mesh position={[-0.10, 0.34, 0.10]} rotation={[0.36, 0, 0]} material={materials.forkGold}>
-          <cylinderGeometry args={[0.026, 0.022, 0.68, 12]} />
+          <cylinderGeometry args={[0.026, 0.022, 0.68, 10]} />
         </mesh>
         <mesh position={[0.10, 0.34, 0.10]} rotation={[0.36, 0, 0]} material={materials.forkGold}>
-          <cylinderGeometry args={[0.026, 0.022, 0.68, 12]} />
+          <cylinderGeometry args={[0.026, 0.022, 0.68, 10]} />
         </mesh>
 
         <group position={[0, 0.56, 0.10]} rotation={[-0.28, 0, 0]}>
@@ -278,10 +276,10 @@ export default function Motorcycle3D({
 
         <group position={[0, 0.56, 0.24]}>
           <mesh position={[-0.24, -0.02, 0.02]} rotation={[0, 0.25, 1.38]} material={materials.scooterTire}>
-            <cylinderGeometry args={[0.020, 0.020, 0.20, 10]} />
+            <cylinderGeometry args={[0.020, 0.020, 0.20, 8]} />
           </mesh>
           <mesh position={[0.24, -0.02, 0.02]} rotation={[0, -0.25, -1.38]} material={materials.scooterTire}>
-            <cylinderGeometry args={[0.020, 0.020, 0.20, 10]} />
+            <cylinderGeometry args={[0.020, 0.020, 0.20, 8]} />
           </mesh>
           <mesh position={[-0.24, -0.03, -0.04]} rotation={[0, -0.25, 0]} material={materials.scooterChrome}>
             <boxGeometry args={[0.12, 0.012, 0.014]} />
@@ -298,17 +296,18 @@ export default function Motorcycle3D({
           </mesh>
         </group>
 
-        {headlightOn && (
-          <spotLight
-            position={[0, 0.56, -0.1]}
-            target-position={[0, -0.3, -24]}
-            color="#e0f2fe"
-            intensity={5.0}
-            distance={42}
-            angle={0.62}
-            penumbra={0.4}
-          />
-        )}
+        <primitive object={headlightTarget} />
+        <spotLight
+          ref={headlightRef}
+          position={[0, 0.56, -0.1]}
+          target={headlightTarget}
+          color="#e0f2fe"
+          intensity={3.5}
+          distance={38}
+          angle={0.58}
+          penumbra={0.45}
+          castShadow={false}
+        />
       </group>
     </group>
   )

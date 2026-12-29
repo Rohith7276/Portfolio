@@ -148,6 +148,8 @@ const EducationSection = () => {
                 <img
                   src={edu.img}
                   alt={edu.title || "Certificate"}
+                  loading="lazy"
+                  decoding="async"
                   className="w-full h-auto rounded-lg object-contain shadow-md"
                 />
 

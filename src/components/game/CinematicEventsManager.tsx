@@ -1,32 +1,54 @@
-import { useRef, useMemo, useState } from 'react'
+import { useRef, useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { Text } from './GameText'
 import * as THREE from 'three'
-import { journeyStore, INNOVATION_SPARKS } from './journeyStore'
+import { journeyStore, INNOVATION_SPARKS, liveSim } from './journeyStore'
 import { audioEngine } from '../../utils/audio'
 import { getRoadIconTexture, type RoadIconKey } from './techIconTextures'
 
-interface CinematicEventsManagerProps {
-  bikePosition: [number, number, number]
-  speed?: number
+function createRadialGlowTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas')
+  canvas.width = 64
+  canvas.height = 64
+  const ctx = canvas.getContext('2d')!
+  const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 32)
+  grad.addColorStop(0, 'rgba(255,255,255,0.9)')
+  grad.addColorStop(0.35, 'rgba(255,255,255,0.35)')
+  grad.addColorStop(1, 'rgba(255,255,255,0)')
+  ctx.fillStyle = grad
+  ctx.fillRect(0, 0, 64, 64)
+  return new THREE.CanvasTexture(canvas)
 }
 
-export default function CinematicEventsManager({ bikePosition }: CinematicEventsManagerProps) {
-  const [bx, by, bz] = bikePosition
-
-  // Spark burst particles
-  const [burstSpark, setBurstSpark] = useState<{ x: number; y: number; z: number; color: string } | null>(null)
+export default function CinematicEventsManager() {
+  // Pooled burst particles (zero React re-renders)
   const burstParticlesRef = useRef<THREE.Points>(null)
+  const burstMatRef = useRef<THREE.PointsMaterial>(null)
+  const burstActive = useRef(false)
   const burstProgress = useRef(0)
 
   // Last collected spark tracking to prevent double audio
   const lastTriggeredSpark = useRef<string | null>(null)
 
-  // Headlight beam ref
-  const headlightBeamRef = useRef<THREE.SpotLight>(null)
-
-  // Snow particles ref
+  // Snow particles & group refs
+  const snowGroupRef = useRef<THREE.Group>(null)
   const snowGeoRef = useRef<THREE.BufferGeometry>(null)
+
+  // Distance-culled section groups
+  const tunnelGroupRef = useRef<THREE.Group>(null)
+  const bridgeGroupRef = useRef<THREE.Group>(null)
+  const portalsGroupRef = useRef<THREE.Group>(null)
+  const skillsGroupRef = useRef<THREE.Group>(null)
+
+  // Refs for per-frame material / visibility updates without React re-renders
+  const tunnelArchNeonMats = useRef<(THREE.MeshStandardMaterial | null)[]>([])
+  const bridgeSegMats = useRef<(THREE.MeshStandardMaterial | null)[]>([])
+  const sparkOrbMats = useRef<(THREE.MeshStandardMaterial | null)[]>([])
+  const sparkRingMats = useRef<(THREE.MeshBasicMaterial | null)[]>([])
+  const sparkIconMats = useRef<(THREE.SpriteMaterial | null)[]>([])
+  const sparkGroupRefs = useRef<(THREE.Group | null)[]>([])
+
+  const glowTex = useMemo(() => createRadialGlowTexture(), [])
 
   // Shared reusable materials
   const mats = useMemo(() => {
@@ -51,21 +73,10 @@ export default function CinematicEventsManager({ bikePosition }: CinematicEvents
         emissive: '#059669',
         emissiveIntensity: 2.2,
       }),
-      neonRose: new THREE.MeshStandardMaterial({
-        color: '#f43f5e',
-        emissive: '#be123c',
-        emissiveIntensity: 2.2,
-      }),
       darkMetal: new THREE.MeshStandardMaterial({
         color: '#111827',
         roughness: 0.4,
         metalness: 0.8,
-      }),
-      cloudMist: new THREE.MeshBasicMaterial({
-        color: '#38bdf8',
-        transparent: true,
-        opacity: 0.15,
-        wireframe: false,
       }),
       wireframeAccent: new THREE.MeshBasicMaterial({
         color: '#38bdf8',
@@ -92,35 +103,67 @@ export default function CinematicEventsManager({ bikePosition }: CinematicEvents
     return map
   }, [])
 
-  // Raindrop -> Snowflake positions (1400 gentle swirling snowflakes)
+  // 700 swirling snowflakes (half the vertex upload cost with full coverage)
   const snowPositions = useMemo(() => {
-    const count = 1400
+    const count = 700
     const positions = new Float32Array(count * 3)
     for (let i = 0; i < count; i++) {
-      positions[i * 3 + 0] = (Math.random() - 0.5) * 48
-      positions[i * 3 + 1] = Math.random() * 22
-      positions[i * 3 + 2] = (Math.random() - 0.5) * 70
+      positions[i * 3 + 0] = (Math.random() - 0.5) * 44
+      positions[i * 3 + 1] = Math.random() * 20
+      positions[i * 3 + 2] = (Math.random() - 0.5) * 60
     }
     return positions
   }, [])
 
-  // Check spark intersections & animate 60fps elements
-  useFrame((_state, delta) => {
-    // 1. Check Collectible Sparks collision
-    for (const spark of INNOVATION_SPARKS) {
-      const dist = Math.hypot(bx - 0, bz - spark.zPos)
+  const bridgeZ = -1050
+
+  // 60fps simulation & visual state updates (zero React re-renders!)
+  useFrame((state, rawDelta) => {
+    const delta = Math.min(rawDelta, 0.05)
+    const { x: bx, y: by, z: bz } = liveSim
+
+    // Coarse frustum/distance culling on heavy multi-mesh sections
+    if (tunnelGroupRef.current) tunnelGroupRef.current.visible = Math.abs(bz + 515) < 320
+    if (bridgeGroupRef.current) bridgeGroupRef.current.visible = Math.abs(bz + 1050) < 340
+    if (portalsGroupRef.current) portalsGroupRef.current.visible = Math.abs(bz + 890) < 320
+    if (skillsGroupRef.current) skillsGroupRef.current.visible = Math.abs(bz + 1330) < 320
+
+    // 1. Sparks collision & visual state
+    for (let i = 0; i < INNOVATION_SPARKS.length; i++) {
+      const spark = INNOVATION_SPARKS[i]
+      const dz = Math.abs(bz - spark.zPos)
+      const grp = sparkGroupRefs.current[i]
+      if (grp) grp.visible = dz < 260
+
+      if (dz < 260) {
+        const isCollected = bz <= spark.zPos
+        const orbMat = sparkOrbMats.current[i]
+        const ringMat = sparkRingMats.current[i]
+        const iconMat = sparkIconMats.current[i]
+        if (orbMat) orbMat.emissiveIntensity = isCollected ? 0.8 : 3.0
+        if (ringMat) ringMat.opacity = isCollected ? 0.3 : 0.9
+        if (iconMat) iconMat.opacity = isCollected ? 0.38 : 1
+      }
+
+      const dist = Math.hypot(bx, bz - spark.zPos)
       if (dist < 2.6 && Math.abs(by - 0.7) < 2.0) {
         if (lastTriggeredSpark.current !== spark.id) {
           lastTriggeredSpark.current = spark.id
           journeyStore.triggerSparkNotification(spark.name, spark.category)
           audioEngine.playSparkCollect()
-          setBurstSpark({ x: 0, y: 1.2, z: spark.zPos, color: spark.color })
-          burstProgress.current = 0
+          if (burstParticlesRef.current && burstMatRef.current) {
+            burstParticlesRef.current.position.set(0, 1.2, spark.zPos)
+            burstParticlesRef.current.scale.setScalar(1)
+            burstParticlesRef.current.visible = true
+            burstMatRef.current.color.set(spark.color)
+            burstMatRef.current.opacity = 0.85
+            burstActive.current = true
+            burstProgress.current = 0
+          }
         }
       }
     }
 
-    // Reset lastTriggeredSpark when far away
     if (lastTriggeredSpark.current) {
       const curSpark = INNOVATION_SPARKS.find((s) => s.id === lastTriggeredSpark.current)
       if (curSpark && Math.abs(bz - curSpark.zPos) > 6) {
@@ -128,57 +171,76 @@ export default function CinematicEventsManager({ bikePosition }: CinematicEvents
       }
     }
 
-    // 2. Animate burst particles
-    if (burstSpark && burstParticlesRef.current) {
+    // 2. Pooled burst animation
+    if (burstActive.current && burstParticlesRef.current && burstMatRef.current) {
       burstProgress.current += delta * 2.5
       burstParticlesRef.current.scale.setScalar(1 + burstProgress.current * 2)
+      burstMatRef.current.opacity = Math.max(0, 0.85 * (1 - burstProgress.current / 1.2))
       if (burstProgress.current > 1.2) {
-        setBurstSpark(null)
+        burstActive.current = false
+        burstParticlesRef.current.visible = false
       }
     }
 
-    // 3. Animate gentle swirling snow when in snow worlds (-270..-510 or -980..-1530)
-    const inSnowZone = (bz <= -270 && bz >= -510) || (bz <= -980 && bz >= -1530)
-    if (snowGeoRef.current && inSnowZone) {
-      const posAttr = snowGeoRef.current.attributes.position as THREE.BufferAttribute
-      const arr = posAttr.array as Float32Array
-      const time = _state.clock.elapsedTime
-      for (let i = 0; i < arr.length; i += 3) {
-        arr[i + 1] -= delta * 4.5
-        arr[i + 0] += Math.sin(time * 1.4 + i) * delta * 0.9
-        if (arr[i + 1] < 0) {
-          arr[i + 1] = 22
+    // 3. Tunnel arch proximity glow
+    if (tunnelGroupRef.current?.visible) {
+      for (let i = 0; i < 6; i++) {
+        const zOffset = 22 - i * 9
+        const isNear = Math.abs(bz - (-515 + zOffset)) < 14
+        const mat = tunnelArchNeonMats.current[i]
+        if (mat) mat.emissiveIntensity = isNear ? 4.5 : 1.2
+      }
+    }
+
+    // 4. Bridge segment illumination
+    if (bridgeGroupRef.current?.visible) {
+      for (let idx = 0; idx < 7; idx++) {
+        const segZ = 30 - idx * 10
+        const hasCrossed = bz <= bridgeZ + segZ
+        const mat = bridgeSegMats.current[idx]
+        if (mat) {
+          mat.emissive.set(hasCrossed ? '#818cf8' : '#374151')
+          mat.emissiveIntensity = hasCrossed ? 2.5 : 0.3
         }
       }
-      posAttr.needsUpdate = true
     }
 
-    // 4. Update motorcycle headlight beam target
-    if (headlightBeamRef.current) {
-      headlightBeamRef.current.position.set(bx, by + 0.65, bz - 0.4)
-      headlightBeamRef.current.target.position.set(bx, by + 0.1, bz - 16)
-      headlightBeamRef.current.target.updateMatrixWorld()
+    // 5. Gentle swirling snow only when inside snow zones
+    const inSnowZone = (bz <= -270 && bz >= -510) || (bz <= -980 && bz >= -1530)
+    if (snowGroupRef.current) {
+      snowGroupRef.current.visible = inSnowZone
+      if (inSnowZone) {
+        snowGroupRef.current.position.set(bx, 0, bz)
+        if (snowGeoRef.current) {
+          const posAttr = snowGeoRef.current.attributes.position as THREE.BufferAttribute
+          const arr = posAttr.array as Float32Array
+          const time = state.clock.elapsedTime
+          for (let i = 0; i < arr.length; i += 3) {
+            arr[i + 1] -= delta * 4.5
+            arr[i + 0] += Math.sin(time * 1.4 + i) * delta * 0.8
+            if (arr[i + 1] < 0) {
+              arr[i + 1] = 20
+            }
+          }
+          posAttr.needsUpdate = true
+        }
+      }
     }
   })
-
-  // Detect which bridge segments are illuminated based on bike Z (-1010 to -1090)
-  const bridgeZ = -1050
 
   return (
     <group>
       {/* EVENT 1: GLOWING PORTAL TUNNEL (-490 to -540) */}
-      <group position={[0, 0, -515]}>
+      <group ref={tunnelGroupRef} position={[0, 0, -515]}>
         <mesh position={[0, 4.5, 28]} material={mats.darkMetal}>
-          <torusGeometry args={[5.2, 0.4, 8, 24, Math.PI]} />
+          <torusGeometry args={[5.2, 0.4, 8, 20, Math.PI]} />
         </mesh>
         <mesh position={[0, 4.5, 28]} material={mats.neonCyan}>
-          <torusGeometry args={[5.2, 0.1, 8, 24, Math.PI]} />
+          <torusGeometry args={[5.2, 0.1, 8, 20, Math.PI]} />
         </mesh>
 
         {Array.from({ length: 6 }).map((_, i) => {
           const zOffset = 22 - i * 9
-          const distToBike = Math.abs(bz - (-515 + zOffset))
-          const isNear = distToBike < 14
           return (
             <group key={i} position={[0, 0, zOffset]}>
               <mesh position={[-4.8, 2.5, 0]} material={mats.darkMetal}>
@@ -192,15 +254,20 @@ export default function CinematicEventsManager({ bikePosition }: CinematicEvents
               </mesh>
               <mesh position={[0, 5.08, 0]}>
                 <boxGeometry args={[9.6, 0.08, 0.08]} />
-                <meshStandardMaterial color="#38bdf8" emissive="#0284c7" emissiveIntensity={isNear ? 4.5 : 1.2} />
+                <meshStandardMaterial
+                  ref={(el) => {
+                    tunnelArchNeonMats.current[i] = el
+                  }}
+                  color="#38bdf8"
+                  emissive="#0284c7"
+                  emissiveIntensity={1.2}
+                />
               </mesh>
-              <mesh position={[-4.72, 2.5, 0]}>
+              <mesh position={[-4.72, 2.5, 0]} material={mats.neonCyan}>
                 <boxGeometry args={[0.08, 4.8, 0.08]} />
-                <meshStandardMaterial color="#38bdf8" emissive="#0284c7" emissiveIntensity={isNear ? 4.5 : 1.2} />
               </mesh>
-              <mesh position={[4.72, 2.5, 0]}>
+              <mesh position={[4.72, 2.5, 0]} material={mats.neonCyan}>
                 <boxGeometry args={[0.08, 4.8, 0.08]} />
-                <meshStandardMaterial color="#38bdf8" emissive="#0284c7" emissiveIntensity={isNear ? 4.5 : 1.2} />
               </mesh>
             </group>
           )
@@ -235,57 +302,78 @@ export default function CinematicEventsManager({ bikePosition }: CinematicEvents
         </Text>
       </group>
 
-      {/* ========================================================
-          EVENT 2: COLLECTIBLE INNOVATION SPARKS (8 ORBS)
-      ======================================================== */}
-      {INNOVATION_SPARKS.map((spark) => {
-        const isCollected = bz <= spark.zPos
-        return (
-          <group key={spark.id} position={[0, 1.2, spark.zPos]}>
-            {/* Glowing Orb */}
-            <mesh>
-              <sphereGeometry args={[0.35, 16, 16]} />
-              <meshStandardMaterial
-                color={spark.color}
-                emissive={spark.color}
-                emissiveIntensity={isCollected ? 0.8 : 3.0}
-                roughness={0.1}
-                metalness={0.2}
-              />
-            </mesh>
+      {/* EVENT 2: COLLECTIBLE INNOVATION SPARKS (8 ORBS) */}
+      {INNOVATION_SPARKS.map((spark, idx) => (
+        <group
+          key={spark.id}
+          ref={(el) => {
+            sparkGroupRefs.current[idx] = el
+          }}
+          position={[0, 1.2, spark.zPos]}
+        >
+          {/* Glowing Orb */}
+          <mesh>
+            <sphereGeometry args={[0.35, 14, 12]} />
+            <meshStandardMaterial
+              ref={(el) => {
+                sparkOrbMats.current[idx] = el
+              }}
+              color={spark.color}
+              emissive={spark.color}
+              emissiveIntensity={3.0}
+              roughness={0.1}
+              metalness={0.2}
+            />
+          </mesh>
 
-            {/* Orbiting Halo Ring */}
-            <mesh rotation={[Math.PI / 4, 0, 0]}>
-              <torusGeometry args={[0.55, 0.04, 8, 24]} />
-              <meshBasicMaterial color={spark.color} transparent opacity={isCollected ? 0.3 : 0.9} />
-            </mesh>
+          {/* Soft Additive Glow Halo (replaces expensive pointLight) */}
+          <sprite scale={[2.6, 2.6, 1]}>
+            <spriteMaterial
+              map={glowTex}
+              color={spark.color}
+              transparent
+              opacity={0.45}
+              blending={THREE.AdditiveBlending}
+              depthWrite={false}
+            />
+          </sprite>
 
-            {/* Floating Tech Icon Badge (No text words on the road) */}
-            <sprite position={[0, 0.9, 0]} scale={[1.15, 1.15, 1]}>
-              <spriteMaterial
-                map={iconTextures[spark.id as RoadIconKey]}
-                transparent
-                opacity={isCollected ? 0.38 : 1}
-                depthWrite={false}
-              />
-            </sprite>
+          {/* Orbiting Halo Ring */}
+          <mesh rotation={[Math.PI / 4, 0, 0]}>
+            <torusGeometry args={[0.55, 0.04, 8, 20]} />
+            <meshBasicMaterial
+              ref={(el) => {
+                sparkRingMats.current[idx] = el
+              }}
+              color={spark.color}
+              transparent
+              opacity={0.9}
+            />
+          </mesh>
 
-            {/* Light aura */}
-            <pointLight color={spark.color} intensity={isCollected ? 0.5 : 2.5} distance={7} />
-          </group>
-        )
-      })}
+          {/* Floating Tech Icon Badge */}
+          <sprite position={[0, 0.9, 0]} scale={[1.15, 1.15, 1]}>
+            <spriteMaterial
+              ref={(el) => {
+                sparkIconMats.current[idx] = el
+              }}
+              map={iconTextures[spark.id as RoadIconKey]}
+              transparent
+              opacity={1}
+              depthWrite={false}
+            />
+          </sprite>
+        </group>
+      ))}
 
-      {/* Burst Particle effect upon collection */}
-      {burstSpark && (
-        <points ref={burstParticlesRef} position={[burstSpark.x, burstSpark.y, burstSpark.z]}>
-          <sphereGeometry args={[0.8, 8, 8]} />
-          <pointsMaterial size={0.15} color={burstSpark.color} transparent opacity={0.8} />
-        </points>
-      )}
+      {/* Pooled Burst Particle effect upon collection */}
+      <points ref={burstParticlesRef} visible={false}>
+        <sphereGeometry args={[0.8, 8, 8]} />
+        <pointsMaterial ref={burstMatRef} size={0.15} color="#38bdf8" transparent opacity={0.85} />
+      </points>
 
       {/* EVENT 3: ACHIEVEMENT BRIDGE (-1010 to -1090) */}
-      <group position={[0, 0, bridgeZ]}>
+      <group ref={bridgeGroupRef} position={[0, 0, bridgeZ]}>
         {[-32, 32].map((towerZ, tidx) => (
           <group key={tidx} position={[0, 0, towerZ]}>
             <mesh position={[-5.5, 9, 0]} material={mats.darkMetal}>
@@ -311,24 +399,25 @@ export default function CinematicEventsManager({ bikePosition }: CinematicEvents
 
         {Array.from({ length: 7 }).map((_, idx) => {
           const segZ = 30 - idx * 10
-          const segAbsoluteZ = bridgeZ + segZ
-          const hasCrossed = bz <= segAbsoluteZ
           return (
             <group key={idx} position={[0, 0, segZ]}>
               <mesh position={[-4.5, 0.15, 0]}>
                 <boxGeometry args={[0.4, 0.3, 9.6]} />
                 <meshStandardMaterial
+                  ref={(el) => {
+                    bridgeSegMats.current[idx] = el
+                  }}
                   color="#1f2937"
-                  emissive={hasCrossed ? '#818cf8' : '#374151'}
-                  emissiveIntensity={hasCrossed ? 2.5 : 0.3}
+                  emissive="#374151"
+                  emissiveIntensity={0.3}
                 />
               </mesh>
               <mesh position={[4.5, 0.15, 0]}>
                 <boxGeometry args={[0.4, 0.3, 9.6]} />
                 <meshStandardMaterial
                   color="#1f2937"
-                  emissive={hasCrossed ? '#818cf8' : '#374151'}
-                  emissiveIntensity={hasCrossed ? 2.5 : 0.3}
+                  emissive="#818cf8"
+                  emissiveIntensity={1.2}
                 />
               </mesh>
               <mesh position={[-5.2, 5, 0]} material={mats.wireframeAccent}>
@@ -384,84 +473,78 @@ export default function CinematicEventsManager({ bikePosition }: CinematicEvents
       </group>
 
       {/* EVENT 4: PROJECT PORTALS (-845 to -935) */}
-      <group position={[0, 0, -845]}>
-        <mesh position={[-6.2, 3.5, 0]} material={mats.neonCyan}>
-          <torusGeometry args={[2.5, 0.15, 8, 24]} />
-        </mesh>
-        <Text position={[-6.2, 4.2, 0]} fontSize={0.4} color="#38bdf8" anchorX="center">
-          RAPID CHAT
-        </Text>
-        <Text position={[-6.2, 3.7, 0]} fontSize={0.22} color="#ffffff" anchorX="center">
-          RAG, LLMs &amp; WebRTC (20+ Users)
-        </Text>
-        {(['react', 'nodejs', 'mongodb', 'redis', 'docker'] as RoadIconKey[]).map((iconKey, idx) => (
-          <sprite key={iconKey} position={[-6.2 + (idx - 2) * 0.95, 2.9, 0]} scale={[0.78, 0.78, 1]}>
-            <spriteMaterial map={iconTextures[iconKey]} transparent depthWrite={false} />
+      <group ref={portalsGroupRef}>
+        <group position={[0, 0, -845]}>
+          <mesh position={[-6.2, 3.5, 0]} material={mats.neonCyan}>
+            <torusGeometry args={[2.5, 0.15, 8, 20]} />
+          </mesh>
+          <sprite position={[-6.2, 3.5, 0]} scale={[6, 6, 1]}>
+            <spriteMaterial map={glowTex} color="#38bdf8" transparent opacity={0.22} blending={THREE.AdditiveBlending} depthWrite={false} />
           </sprite>
-        ))}
-        <pointLight position={[-6.2, 3.5, 0]} color="#38bdf8" intensity={2} distance={8} />
-      </group>
-
-      <group position={[0, 0, -890]}>
-        <mesh position={[6.2, 3.5, 0]} material={mats.neonEmerald}>
-          <torusGeometry args={[2.5, 0.15, 8, 24]} />
-        </mesh>
-        <Text position={[6.2, 4.2, 0]} fontSize={0.4} color="#34d399" anchorX="center">
-          TOUR DE INDIA
-        </Text>
-        <Text position={[6.2, 3.7, 0]} fontSize={0.22} color="#ffffff" anchorX="center">
-          AI Cultural Exploration &amp; Chatbot
-        </Text>
-        {(['nextjs', 'tailwind'] as RoadIconKey[]).map((iconKey, idx) => (
-          <sprite key={iconKey} position={[6.2 + (idx - 0.5) * 1.05, 2.9, 0]} scale={[0.78, 0.78, 1]}>
-            <spriteMaterial map={iconTextures[iconKey]} transparent depthWrite={false} />
-          </sprite>
-        ))}
-        <pointLight position={[6.2, 3.5, 0]} color="#34d399" intensity={2} distance={8} />
-      </group>
-
-      <group position={[0, 0, -935]}>
-        <mesh position={[-6.2, 3.5, 0]} material={mats.neonPurple}>
-          <torusGeometry args={[2.5, 0.15, 8, 24]} />
-        </mesh>
-        <Text position={[-6.2, 4.2, 0]} fontSize={0.4} color="#c084fc" anchorX="center">
-          HIGH-THROUGHPUT APIS
-        </Text>
-        <Text position={[-6.2, 3.7, 0]} fontSize={0.22} color="#ffffff" anchorX="center">
-          Redis Cache-Aside &amp; Socket.io
-        </Text>
-        <Text position={[-6.2, 3.2, 0]} fontSize={0.18} color="rgba(255,255,255,0.7)" anchorX="center">
-          -45% API Response Latency
-        </Text>
-        <pointLight position={[-6.2, 3.5, 0]} color="#c084fc" intensity={2} distance={8} />
-      </group>
-
-      <spotLight
-        ref={headlightBeamRef}
-        color="#bae6fd"
-        intensity={bz <= -990 ? 5.0 : 2.0}
-        angle={0.42}
-        penumbra={0.6}
-        distance={28}
-        castShadow={false}
-      />
-
-      {((bz <= -270 && bz >= -510) || (bz <= -980 && bz >= -1530)) && (
-        <group position={[bx, 0, bz]}>
-          <points>
-            <bufferGeometry ref={snowGeoRef}>
-              <bufferAttribute
-                attach="attributes-position"
-                args={[snowPositions, 3]}
-              />
-            </bufferGeometry>
-            <pointsMaterial color="#f8fafc" size={0.22} transparent opacity={0.85} depthWrite={false} />
-          </points>
+          <Text position={[-6.2, 4.2, 0]} fontSize={0.4} color="#38bdf8" anchorX="center">
+            RAPID CHAT
+          </Text>
+          <Text position={[-6.2, 3.7, 0]} fontSize={0.22} color="#ffffff" anchorX="center">
+            RAG, LLMs &amp; WebRTC (20+ Users)
+          </Text>
+          {(['react', 'nodejs', 'mongodb', 'redis', 'docker'] as RoadIconKey[]).map((iconKey, idx) => (
+            <sprite key={iconKey} position={[-6.2 + (idx - 2) * 0.95, 2.9, 0]} scale={[0.78, 0.78, 1]}>
+              <spriteMaterial map={iconTextures[iconKey]} transparent depthWrite={false} />
+            </sprite>
+          ))}
         </group>
-      )}
+
+        <group position={[0, 0, -890]}>
+          <mesh position={[6.2, 3.5, 0]} material={mats.neonEmerald}>
+            <torusGeometry args={[2.5, 0.15, 8, 20]} />
+          </mesh>
+          <sprite position={[6.2, 3.5, 0]} scale={[6, 6, 1]}>
+            <spriteMaterial map={glowTex} color="#34d399" transparent opacity={0.22} blending={THREE.AdditiveBlending} depthWrite={false} />
+          </sprite>
+          <Text position={[6.2, 4.2, 0]} fontSize={0.4} color="#34d399" anchorX="center">
+            TOUR DE INDIA
+          </Text>
+          <Text position={[6.2, 3.7, 0]} fontSize={0.22} color="#ffffff" anchorX="center">
+            AI Cultural Exploration &amp; Chatbot
+          </Text>
+          {(['nextjs', 'tailwind'] as RoadIconKey[]).map((iconKey, idx) => (
+            <sprite key={iconKey} position={[6.2 + (idx - 0.5) * 1.05, 2.9, 0]} scale={[0.78, 0.78, 1]}>
+              <spriteMaterial map={iconTextures[iconKey]} transparent depthWrite={false} />
+            </sprite>
+          ))}
+        </group>
+
+        <group position={[0, 0, -935]}>
+          <mesh position={[-6.2, 3.5, 0]} material={mats.neonPurple}>
+            <torusGeometry args={[2.5, 0.15, 8, 20]} />
+          </mesh>
+          <sprite position={[-6.2, 3.5, 0]} scale={[6, 6, 1]}>
+            <spriteMaterial map={glowTex} color="#c084fc" transparent opacity={0.22} blending={THREE.AdditiveBlending} depthWrite={false} />
+          </sprite>
+          <Text position={[-6.2, 4.2, 0]} fontSize={0.4} color="#c084fc" anchorX="center">
+            HIGH-THROUGHPUT APIS
+          </Text>
+          <Text position={[-6.2, 3.7, 0]} fontSize={0.22} color="#ffffff" anchorX="center">
+            Redis Cache-Aside &amp; Socket.io
+          </Text>
+          <Text position={[-6.2, 3.2, 0]} fontSize={0.18} color="rgba(255,255,255,0.7)" anchorX="center">
+            -45% API Response Latency
+          </Text>
+        </group>
+      </group>
+
+      {/* Swirling Snow Particles */}
+      <group ref={snowGroupRef} visible={false}>
+        <points>
+          <bufferGeometry ref={snowGeoRef}>
+            <bufferAttribute attach="attributes-position" args={[snowPositions, 3]} />
+          </bufferGeometry>
+          <pointsMaterial color="#f8fafc" size={0.22} transparent opacity={0.85} depthWrite={false} />
+        </points>
+      </group>
 
       {/* EVENT 6: SKILLS CONSTELLATION (-1290 to -1370) */}
-      <group position={[0, 0, -1330]}>
+      <group ref={skillsGroupRef} position={[0, 0, -1330]}>
         <group position={[-9, 12, 22]}>
           <Text fontSize={0.65} color="#38bdf8" anchorX="center">
             ★ LANGUAGES
@@ -529,20 +612,20 @@ export default function CinematicEventsManager({ bikePosition }: CinematicEvents
           💾 EASTER EGG #1
         </Text>
         <Text position={[0, 0.35, 0]} fontSize={0.16} color="#ffffff" anchorX="center">
-          "Hello World! Built with Three.js & Passion"
+          &quot;Hello World! Built with Three.js &amp; Passion&quot;
         </Text>
       </group>
 
       {/* Easter Egg 2: Floating Chai (-710, left side) */}
       <group position={[-6.5, 1.2, -710]}>
         <mesh material={mats.neonGold}>
-          <cylinderGeometry args={[0.2, 0.15, 0.4, 16]} />
+          <cylinderGeometry args={[0.2, 0.15, 0.4, 12]} />
         </mesh>
         <Text position={[0, 0.6, 0]} fontSize={0.22} color="#f59e0b" anchorX="center">
           ☕ EASTER EGG #2
         </Text>
         <Text position={[0, 0.35, 0]} fontSize={0.16} color="#ffffff" anchorX="center">
-          "500+ cups of chai fueled these internships"
+          &quot;500+ cups of chai fueled these internships&quot;
         </Text>
       </group>
 
@@ -555,7 +638,7 @@ export default function CinematicEventsManager({ bikePosition }: CinematicEvents
           🛰️ EASTER EGG #3 · ORBITAL DATA
         </Text>
         <Text position={[0, 0.55, 0]} fontSize={0.2} color="#ffffff" anchorX="center">
-          "Bangalore, India · AI & Full-Stack Engineer"
+          &quot;Bangalore, India · AI &amp; Full-Stack Engineer&quot;
         </Text>
       </group>
     </group>
